@@ -15,7 +15,7 @@ namespace ScavLib
     [BepInDependency("KrokoshaCasualtiesMP", BepInDependency.DependencyFlags.SoftDependency)]
     public class ScavLibPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.8.0";
+        public const string Version = "0.9.0";
 
         public static ScavLibPlugin Instance { get; private set; }
 

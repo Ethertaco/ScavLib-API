@@ -45,7 +45,7 @@
       <Private>False</Private>
     </Reference>
     <Reference Include="KrokoshaCasualtiesMP">
-      <HintPath>KrokoshaCasualtiesMP.dll</HintPath>
+      <HintPath>libs\KrokoshaCasualtiesMP.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="Newtonsoft.Json">
