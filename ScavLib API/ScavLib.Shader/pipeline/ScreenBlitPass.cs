@@ -20,15 +20,14 @@ namespace ScavLib.shader.pipeline
     internal sealed class ScreenBlitPass : ScriptableRenderPass
     {
         private RTHandle _temp;
+        private static readonly int BlitTextureId = Shader.PropertyToID("_BlitTexture");
 
-        /// <summary>Releases the persistent temporary target. Call when tearing down.</summary>
         internal void Dispose()
         {
             _temp?.Release();
             _temp = null;
         }
 
-        /// <inheritdoc/>
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
             IReadOnlyList<ScreenPass> passes = ScreenPassRegistry.OrderedEnabled();
@@ -49,9 +48,13 @@ namespace ScavLib.shader.pipeline
 
             for (int i = 0; i < passes.Count; i++)
             {
-                // source -> temp (through the effect material), then temp -> source
-                // (straight copy) so the next pass reads the accumulated result again.
-                Blitter.BlitCameraTexture(cmd, source, _temp, passes[i].Material, 0);
+                Material mat = passes[i].Material;
+                if (mat == null) continue;
+
+                mat.SetTexture(BlitTextureId, source);
+
+                Blitter.BlitCameraTexture(cmd, source, _temp, mat, 0);
+                
                 Blitter.BlitCameraTexture(cmd, _temp, source);
             }
 

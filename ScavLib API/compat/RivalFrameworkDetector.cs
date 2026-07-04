@@ -2,14 +2,27 @@
 
 namespace ScavLib.compat
 {
-
+    /// <summary>
+    /// 0.7.0: Detect-and-warn for coexisting custom-item frameworks.
+    ///
+    /// We do NOT try to "fix" cross-framework conflicts — RshLib itself documents
+    /// that two independent item frameworks patching the same global entry point
+    /// cannot be reconciled. Our job here is to make the situation LOUD in logs so
+    /// a bug report instantly reveals the cause.
+    ///
+    /// ScavLib's own mitigation is structural, not detective:
+    ///   • Utils.Create is patched at Priority.Low (rivals run first).
+    ///   • We only return false for ids WE registered (no blanket interception).
+    ///   • We never patch Body / Recipe.fullName / SaveSystem / BuildingEntity,
+    ///     keeping the smallest possible compatibility surface.
+    /// </summary>
     internal static class RivalFrameworkDetector
     {
-
+        // Known GUIDs of other frameworks that patch Utils.Create / item id paths.
         private static readonly string[] RivalGuids =
         {
-            "com.rushellxyz.rshlib",
-
+            "com.rushellxyz.rshlib",   // RshLib
+            // Add more as discovered. (Casualties XL guid unknown; left out.)
         };
 
         internal static void CheckAndWarn()

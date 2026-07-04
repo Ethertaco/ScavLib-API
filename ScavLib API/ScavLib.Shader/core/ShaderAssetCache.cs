@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+
 
 namespace ScavLib.shader.core
 {
@@ -33,11 +35,43 @@ namespace ScavLib.shader.core
             if (Shaders.TryGetValue(key, out Shader cached))
                 return cached;
 
+            if (!File.Exists(bundlePath))
+                throw new FileNotFoundException($"AssetBundle file not found: '{bundlePath}'.");
+
             AssetBundle bundle = LoadBundle(bundlePath);
             if (bundle == null)
-                return null;
+                throw new InvalidOperationException(
+                    $"AssetBundle.LoadFromFile returned null for '{bundlePath}'. " +
+                    $"Was it built for a different Unity/URP version, or already loaded by another mod?");
 
-            Shader shader = bundle.LoadAsset<Shader>(shaderName);
+            Shader shader = null;
+
+            // Primary path: match by the shader's declared name (its `Shader "Path/Name"` string),
+            // which is what a manifest author naturally writes.
+            Shader[] all = bundle.LoadAllAssets<Shader>();
+            foreach (Shader s in all)
+            {
+                if (s != null && s.name == shaderName)
+                {
+                    shader = s;
+                    break;
+                }
+            }
+
+            // Fallback: treat the argument as an asset name / path instead.
+            if (shader == null)
+                shader = bundle.LoadAsset<Shader>(shaderName);
+
+            if (shader == null)
+            {
+                var declared = new List<string>();
+                foreach (Shader s in all)
+                    if (s != null) declared.Add(s.name);
+                throw new InvalidOperationException(
+                    $"Shader '{shaderName}' not found in bundle '{Path.GetFileName(bundlePath)}'. " +
+                    $"Declared shader names present: [{string.Join(", ", declared)}].");
+            }
+
             Shaders[key] = shader;
             return shader;
         }

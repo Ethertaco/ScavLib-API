@@ -7,7 +7,19 @@ using UnityEngine;
 
 namespace ScavLib.compat.krokmp
 {
-
+    /// <summary>
+    /// Prefix on KrokMP's <c>NewCoolerObjectPacketWriteReadSystem.LoadObjectResource</c>.
+    /// The target type is <c>internal</c>, so we cannot name it at compile time
+    /// across assemblies; <see cref="TargetMethod"/> resolves it reflectively
+    /// via <see cref="AccessTools"/>. Harmony binds by MethodBase identity, so
+    /// the type's visibility does not matter at runtime.
+    /// <para>For custom item IDs we instantiate the cached template, inject
+    /// <c>Item.id</c> and <see cref="CustomItemTag"/>, then return the
+    /// GameObject. KrokMP's caller (<c>LoadResourceAndCheckIgnore</c>) registers
+    /// it into <see cref="NetObjectRegistry"/>, attaches the tracker, and applies
+    /// the first packet — so the old manual <c>_RegisterGO</c> / <c>ApplyDirect</c>
+    /// dance is gone.</para>
+    /// </summary>
     [HarmonyPatch]
     internal static class KrokMpGoSyncPatch
     {

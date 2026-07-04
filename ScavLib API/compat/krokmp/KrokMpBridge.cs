@@ -5,7 +5,7 @@ using System.Reflection;
 using BepInEx.Bootstrap;
 using HarmonyLib;
 using UnityEngine;
-using KrokoshaCasualtiesMP;
+using KrokoshaCasualtiesMP; // 方案B：允许 using
 
 namespace ScavLib.compat.krokmp
 {
@@ -24,6 +24,7 @@ namespace ScavLib.compat.krokmp
                 harmony.PatchAll(typeof(KrokMpGoSyncPatch));
                 harmony.PatchAll(typeof(KrokMpConSpawnPatch));
 
+                // --- 新增：注册验证补丁，解决无限生成问题 ---
                 harmony.PatchAll(typeof(KrokMpValidationPatch));
 
                 save.SaveCompanionFile.SaveDirResolver = ResolveMpSaveDir;
@@ -36,15 +37,18 @@ namespace ScavLib.compat.krokmp
             }
         }
 
+
         private static string ResolveMpSaveDir()
         {
-
+            // 如果联机未运行，回退到 persistentDataPath
             if (!KrokoshaScavMultiplayer.network_system_is_running)
                 return Application.persistentDataPath;
 
+            // 1. 优先尝试 Krok 的路径替换字段
             if (!string.IsNullOrEmpty(SavesystemPatch.savedatapathreplacement))
                 return SavesystemPatch.savedatapathreplacement;
 
+            // 2. 其次尝试 MP 存档文件夹
             if (SavesystemPatch.HasMultiplayerSaveFile())
                 return SavesystemPatch.mpsavefolder;
 
