@@ -6,59 +6,50 @@ using System.Reflection;
 
 namespace ScavLib.bootstrap
 {
-    /// <summary>
-    /// Discovers <see cref="IScavLibModule"/> implementations and runs their
-    /// <c>Init</c> in a fault-isolated loop, recording results into the same
-    /// PatchStatus/PatchErrors tables used by the per-patch loop in
-    /// <c>ScavLibPlugin.ApplyPatchesIndividually</c> — same philosophy, no new
-    /// machinery.
-    ///
-    /// <para>Scans the core assembly itself plus every sibling
-    /// <c>ScavLib*.dll</c> sitting next to the core DLL, so a feature module that
-    /// has been split into its own assembly (e.g. the UI module in
-    /// <c>ScavLib API.UI.dll</c>) is still found. The core never references those
-    /// assemblies at compile time — discovery is purely reflective, which keeps the
-    /// core/module references one-directional.</para>
-    /// </summary>
+    /// <summary>Discovers and initializes optional ScavLib modules.</summary>
+    /// <remarks>
+    /// Modules are loaded from the core assembly and adjacent ScavLib DLLs.
+    /// Each module owns its initialization and reports any later runtime steps.
+    /// </remarks>
     internal static class ScavLibModuleHost
     {
         internal static void DiscoverAndInit(ScavLibModuleContext ctx)
         {
-            List<IScavLibModule> modules = Discover();
+            var modules = Discover();
 
             // Deterministic order: never rely on reflection/file enumeration order.
             // Ties broken by name so the sequence is reproducible across machines.
             modules.Sort((a, b) =>
             {
                 int byOrder = a.Order.CompareTo(b.Order);
-                return byOrder != 0 ? byOrder : string.CompareOrdinal(a.Name, b.Name);
+                if (byOrder != 0) return byOrder;
+
+                int byName = string.CompareOrdinal(a.Name, b.Name);
+                return byName != 0 ? byName : string.CompareOrdinal(
+                    a.Module.GetType().FullName, b.Module.GetType().FullName);
             });
 
-            foreach (var module in modules)
+            foreach (var (module, name, _) in modules)
             {
-                string name = module.Name;
                 try
                 {
                     module.Init(ctx);
                     ScavLibPlugin.PatchStatus[name] = true;
-                    ctx.Log.LogInfo($"[ScavLib] Module '{name}' initialized.");
+                    ctx.Log.LogInfo($"[ScavLib] Module '{name}' completed Init.");
                 }
                 catch (Exception ex)
                 {
                     ScavLibPlugin.PatchStatus[name] = false;
                     ScavLibPlugin.PatchErrors[name] = ex.Message;
                     ctx.Log.LogError(
-                        $"[ScavLib] Module '{name}' failed to initialize: {ex.Message}. " +
-                        $"Its functionality will be disabled, but the rest of ScavLib continues.");
+                        $"[ScavLib] Module '{name}' failed during Init: {ex}");
                 }
             }
         }
 
-        // --- discovery ------------------------------------------------------------
-
-        private static List<IScavLibModule> Discover()
+        private static List<(IScavLibModule Module, string Name, int Order)> Discover()
         {
-            var result = new List<IScavLibModule>();
+            var result = new List<(IScavLibModule Module, string Name, int Order)>();
             var seen = new HashSet<string>();
 
             // The core assembly itself (in case any module still lives in-process here).
@@ -71,7 +62,7 @@ namespace ScavLib.bootstrap
                 string dir = Path.GetDirectoryName(coreFile);
                 if (!string.IsNullOrEmpty(dir))
                 {
-                    foreach (string path in Directory.GetFiles(dir, "ScavLib*.dll"))
+                    foreach (string path in Directory.GetFiles(dir, "ScavLib*.dll").OrderBy(path => path, StringComparer.Ordinal))
                     {
                         // Skip the core assembly file itself; it is already scanned.
                         if (Path.GetFileName(path).Equals(Path.GetFileName(coreFile),
@@ -105,8 +96,8 @@ namespace ScavLib.bootstrap
         /// type name via <paramref name="seen"/> so a type reachable through more
         /// than one assembly path is only instantiated once.
         /// </summary>
-        private static void CollectFromAssembly(Assembly asm, List<IScavLibModule> sink,
-                                                HashSet<string> seen)
+        private static void CollectFromAssembly(Assembly asm,
+            List<(IScavLibModule Module, string Name, int Order)> sink, HashSet<string> seen)
         {
             Type[] types;
             try
@@ -137,12 +128,17 @@ namespace ScavLib.bootstrap
 
                 try
                 {
-                    sink.Add((IScavLibModule)Activator.CreateInstance(t));
+                    var module = (IScavLibModule)Activator.CreateInstance(t);
+                    string name = module.Name;
+                    if (string.IsNullOrWhiteSpace(name))
+                        throw new InvalidOperationException("A ScavLib module must provide a diagnostic name.");
+
+                    sink.Add((module, name, module.Order));
                 }
                 catch (Exception ex)
                 {
                     ScavLibPlugin.Log.LogError(
-                        $"[ScavLib] Failed to instantiate module type '{t.FullName}': {ex.Message}");
+                        $"[ScavLib] Failed to read module entry point '{t.FullName}': {ex.Message}");
                 }
             }
         }

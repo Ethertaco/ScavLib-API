@@ -1,18 +1,32 @@
-﻿using System;
+using System;
+using ScavLib.assets;
+using ScavLib.compat.ccl;
+using ScavLib.content;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using ScavLib.liquid;
+using ScavLib.save;
 
 namespace ScavLib.item
 {
 
+    /// <summary>Builds custom items from game templates and registers them for spawning.</summary>
     public class CustomItemBuilder
     {
-
+        // Builders that called Register() before Item.SetupItems ran are parked
+        // here; ItemSetupItemsPatch.Postfix calls FlushPending() to drain it.
         private static readonly List<CustomItemBuilder> _pending
             = new List<CustomItemBuilder>();
-        private bool _queued;
+        /// <summary>The outcome of the most recent registration request.</summary>
+        public ContentRegistrationResult RegistrationResult { get; private set; }
+
+        /// <summary>The outcome of the most recent registration request.</summary>
+        public ItemRegistrationStatus RegistrationStatus => (ItemRegistrationStatus)RegistrationResult.Status;
+
+        /// <summary>The registration failure, when the current status is Failed.</summary>
+        public string RegistrationError => RegistrationResult.Error;
 
         private readonly string _id;
         private readonly string _owner;
@@ -20,18 +34,25 @@ namespace ScavLib.item
         private Sprite _sprite;
         private Sprite _liquidFillSprite;
 
-        private readonly Dictionary<string, object> _overrides
+        private Dictionary<string, object> _overrides
             = new Dictionary<string, object>();
 
-        private readonly List<Action<GameObject>> _onSpawnHooks
+        private List<Action<GameObject>> _onSpawnHooks
             = new List<Action<GameObject>>();
+        private List<Type> _spawnComponents = new List<Type>();
         private Action<GameObject> _userOnSpawn;
+        private ItemContainerSettings _containerSettings;
+        private AdvancedItemSettings _advanced;
+        private NativeItemArt _art;
 
         private ItemInfo.Use _pendingUseActionAppend;
         private ItemInfo.UseLimb _pendingUseLimbActionAppend;
+        private ItemUseEffect[] _useEffects, _limbUseEffects;
 
-        private readonly Dictionary<string, string> _names = new Dictionary<string, string>();
-        private readonly Dictionary<string, string> _descs = new Dictionary<string, string>();
+        private Dictionary<string, string> _names = new Dictionary<string, string>();
+        private Dictionary<string, string> _descs = new Dictionary<string, string>();
+        private Dictionary<string, string> _instanceDefaults = new Dictionary<string, string>(StringComparer.Ordinal);
+        private bool? _metamorphicDrop;
 
         private const string DefaultLang = "EN";
 
@@ -107,6 +128,55 @@ namespace ScavLib.item
         public CustomItemBuilder Sprite(Sprite sprite) { _sprite = sprite; return this; }
         public CustomItemBuilder LiquidFillSprite(Sprite fill) { _liquidFillSprite = fill; return this; }
 
+        /// <summary>Declares a typed default for an item instance. Each read returns its own value.</summary>
+        public CustomItemBuilder WithDefaultData<T>(string key, T value)
+        {
+            _instanceDefaults[ItemSaveData.TypedKey(_owner, key)] = ItemSaveData.Encode(value);
+            return this;
+        }
+
+        /// <summary>Overrides eligibility for a metamorphic crystal drop.</summary>
+        public CustomItemBuilder MetamorphicDrop(bool include = true) { _metamorphicDrop = include; return this; }
+
+        private NativeItemArt ArtOptions => _art ??= new NativeItemArt();
+
+        /// <summary>Animates the native inventory icon while the item occupies a slot.</summary>
+        public CustomItemBuilder IconAnimation(SpriteAnimation clip)
+        { ArtOptions.Icon = clip ?? throw new ArgumentNullException(nameof(clip)); return this; }
+
+        /// <summary>Animates this item's renderer on the ground and when held.</summary>
+        public CustomItemBuilder WorldAnimation(SpriteAnimation clip)
+        { ArtOptions.World = clip ?? throw new ArgumentNullException(nameof(clip)); return this; }
+
+        /// <summary>Sets the inventory icon size in UI units or scales its native fitted size.</summary>
+        public CustomItemBuilder InventoryIconLayout(float scale = 1f, Vector2? size = null)
+        { ArtOptions.IconScale = scale; ArtOptions.IconSize = size; return this; }
+
+        /// <summary>Positions this item relative to its native hand slot.</summary>
+        public CustomItemBuilder HeldOffset(Vector2 offset) { ArtOptions.HandOffset = offset; return this; }
+
+        /// <summary>Changes the empty end of the native condition-to-weight curve.</summary>
+        public CustomItemBuilder ConditionWeightFloor(float weight) { ArtOptions.WeightFloor = weight; return this; }
+
+        /// <summary>Sets the sorting offset for secondary wearable parts relative to their limbs.</summary>
+        public CustomItemBuilder WornPartSortOffset(int offset) { ArtOptions.SecondarySortOffset = offset; return this; }
+
+        /// <summary>Sets absolute renderer orders for the worn item and its secondary limb sprites.</summary>
+        public CustomItemBuilder WornSortingOrder(int? primary, int? secondary)
+        {
+            ArtOptions.PrimarySortOrder = primary;
+            ArtOptions.SecondarySortOrder = secondary;
+            return this;
+        }
+
+        /// <summary>Animates the main worn sprite while the item is attached to its wear limb.</summary>
+        public CustomItemBuilder WornAnimation(SpriteAnimation clip)
+        { ArtOptions.Worn = clip ?? throw new ArgumentNullException(nameof(clip)); return this; }
+
+        /// <summary>Animates the native liquid fill sprite in the world and in the inventory.</summary>
+        public CustomItemBuilder LiquidMaskAnimation(SpriteAnimation clip)
+        { ArtOptions.LiquidMask = clip ?? throw new ArgumentNullException(nameof(clip)); return this; }
+
         private CustomItemBuilder Set(string field, object value)
         {
             _overrides[field] = value;
@@ -127,6 +197,20 @@ namespace ScavLib.item
         public CustomItemBuilder OnlyHoldInHands(bool b = true) => Set(nameof(ItemInfo.onlyHoldInHands), b);
         public CustomItemBuilder AutoAttack(bool b = true) => Set(nameof(ItemInfo.autoAttack), b);
         public CustomItemBuilder UsableWithLMB(bool b = true) => Set(nameof(ItemInfo.usableWithLMB), b);
+
+        /// <summary>Replaces the normal use action with data that a room client can apply.</summary>
+        public CustomItemBuilder WithUseEffects(params ItemUseEffect[] effects)
+        {
+            _useEffects = ItemUseEffect.Validate(effects, limb: false);
+            return this;
+        }
+
+        /// <summary>Replaces the treatment action with data that a room client can apply.</summary>
+        public CustomItemBuilder WithLimbUseEffects(params ItemUseEffect[] effects)
+        {
+            _limbUseEffects = ItemUseEffect.Validate(effects, limb: true);
+            return this;
+        }
         public CustomItemBuilder IgnoreDepression(bool b = true) => Set(nameof(ItemInfo.ignoreDepression), b);
         public CustomItemBuilder Tags(params string[] tags) => Set(nameof(ItemInfo.tags), tags == null ? "" : string.Join(",", tags));
         public CustomItemBuilder Recognition(int level) => Set(nameof(ItemInfo.rec), new Recognition(level));
@@ -222,94 +306,135 @@ namespace ScavLib.item
 
         public CustomItemBuilder MaxCharge(float maxCharge) => Set(nameof(BatteryInfo.maxCharge), maxCharge);
 
+        private AdvancedItemSettings AdvancedOptions => _advanced ??= new AdvancedItemSettings();
+        private GunItemOptions GunOptions => AdvancedOptions.Gun ??= new GunItemOptions();
+
+        public CustomItemBuilder DeviceBattery(DeviceBatteryOptions options)
+        {
+            AdvancedOptions.Battery = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
+            return this;
+        }
+
+        public CustomItemBuilder FlashlightLight(FlashlightLightOptions options)
+        {
+            AdvancedOptions.Light = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
+            AdvancedOptions.AttachItemLight = false;
+            return this;
+        }
+
+        /// <summary>Adds a native LightItem that follows the item's container and enabled state.</summary>
+        public CustomItemBuilder ItemLight(FlashlightLightOptions options)
+        {
+            AdvancedOptions.Light = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
+            AdvancedOptions.AttachItemLight = true;
+            return this;
+        }
+
+        public CustomItemBuilder Gun(GunItemOptions options)
+        {
+            AdvancedOptions.Gun = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
+            return this;
+        }
+
         public CustomItemBuilder AmmoType(GunScript.AmmoType ammoType)
         {
-            _onSpawnHooks.Add(go => {
-                var ammo = go?.GetComponent<AmmoScript>();
-                if (ammo != null) ammo.ammoType = ammoType;
-                var gun = go?.GetComponent<GunScript>();
-                if (gun != null) gun.ammoType = ammoType;
-            });
+            AdvancedOptions.Caliber = ammoType;
             return this;
         }
 
         public CustomItemBuilder AmmoMaxRounds(int maxRounds)
         {
-            _onSpawnHooks.Add(go => {
-                var ammo = go?.GetComponent<AmmoScript>();
-                if (ammo != null) ammo.maxRounds = maxRounds;
-            });
+            AdvancedOptions.AmmoCapacity = maxRounds;
             return this;
         }
 
-        public CustomItemBuilder GunMagCapacity(int cap)
+        /// <summary>Initial number of rounds in each newly spawned magazine. Reloaded items restore their saved count.</summary>
+        public CustomItemBuilder AmmoStartingRounds(int rounds)
         {
-            _onSpawnHooks.Add(go => { var g = go?.GetComponent<GunScript>(); if (g != null) g.magCapacity = cap; });
+            AdvancedOptions.StartingRounds = rounds;
             return this;
         }
+
+        public CustomItemBuilder GunMagCapacity(int cap) { GunOptions.MagazineCapacity = cap; return this; }
 
         public CustomItemBuilder GunDamage(float structureDamage, float animalDamage)
         {
-            _onSpawnHooks.Add(go => {
-                var g = go?.GetComponent<GunScript>();
-                if (g == null) return;
-                g.structureDamage = structureDamage;
-                g.animalDamage = animalDamage;
-            });
+            GunOptions.StructureDamage = structureDamage;
+            GunOptions.AnimalDamage = animalDamage;
             return this;
         }
 
-        public CustomItemBuilder GunShotsPerFire(int shots)
-        {
-            _onSpawnHooks.Add(go => { var g = go?.GetComponent<GunScript>(); if (g != null) g.shotsPerFire = shots; });
-            return this;
-        }
-
-        public CustomItemBuilder GunVerticalSpread(float spread)
-        {
-            _onSpawnHooks.Add(go => { var g = go?.GetComponent<GunScript>(); if (g != null) g.verticalSpread = spread; });
-            return this;
-        }
+        public CustomItemBuilder GunShotsPerFire(int shots) { GunOptions.ProjectilesPerShot = shots; return this; }
+        public CustomItemBuilder GunVerticalSpread(float spread) { GunOptions.Spread = spread; return this; }
 
         public CustomItemBuilder GunSprites(Sprite normal, Sprite racked, Sprite normalNoMag, Sprite rackedNoMag)
         {
-            _onSpawnHooks.Add(go => {
-                var g = go?.GetComponent<GunScript>();
-                if (g == null) return;
-                g.normalSprite = normal;
-                g.rackedSprite = racked;
-                g.normalSpriteNoMag = normalNoMag;
-                g.rackedSpriteNoMag = rackedNoMag;
-            });
+            GunOptions.ReadyWithMagazine = normal;
+            GunOptions.RackedWithMagazine = racked;
+            GunOptions.ReadyWithoutMagazine = normalNoMag;
+            GunOptions.RackedWithoutMagazine = rackedNoMag;
+            return this;
+        }
+
+        public CustomItemBuilder WornOffset(Vector2 offset) { AdvancedOptions.WornOffset = offset; return this; }
+
+        /// <summary>Adds or replaces an extra sprite on the given limb when the item is worn.</summary>
+        public CustomItemBuilder WornPart(VanillaLimb limb, Sprite sprite, Vector2 offset = default)
+        {
+            AdvancedOptions.WornParts[limb] = (sprite, offset);
+            return this;
+        }
+
+        /// <summary>Adds an animated secondary sprite to a limb while the item is worn.</summary>
+        public CustomItemBuilder WornPartAnimation(VanillaLimb limb, SpriteAnimation clip, Vector2 offset = default)
+        {
+            ArtOptions.Parts[limb] = clip ?? throw new ArgumentNullException(nameof(clip));
+            return WornPart(limb, clip.Frames[0].Sprite, offset);
+        }
+
+        public CustomItemBuilder Bandage(BandageItemOptions options)
+        {
+            AdvancedOptions.Bandage = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
+            return this;
+        }
+
+        /// <summary>Uses the original injection minigame. Use the container methods to set capacity and contents.</summary>
+        public CustomItemBuilder Syringe(float millilitersPerFullUse, Color? minigameColor = null)
+        {
+            AdvancedOptions.Syringe = (millilitersPerFullUse, minigameColor);
+            return this;
+        }
+
+        public CustomItemBuilder ToolAttack(ToolAttackOptions options)
+        {
+            AdvancedOptions.Tool = (options ?? throw new ArgumentNullException(nameof(options))).Snapshot();
             return this;
         }
 
         public CustomItemBuilder ContainerCapacity(float maxWeight, float maxWeightPerItem)
         {
-            _onSpawnHooks.Add(go => {
-                var c = go?.GetComponent<Container>();
-                if (c == null) return;
-                c.maxWeight = maxWeight;
-                c.maxWeightPerItem = maxWeightPerItem;
-            });
+            var settings = _containerSettings ??= new ItemContainerSettings();
+            settings.Capacity = maxWeight;
+            settings.MaxWeightPerItem = maxWeightPerItem;
             return this;
         }
 
         public CustomItemBuilder ContainerTagRestriction(params string[] tags)
         {
-            _onSpawnHooks.Add(go => { var c = go?.GetComponent<Container>(); if (c != null) c.tagRestriction = tags ?? new string[0]; });
+            (_containerSettings ??= new ItemContainerSettings()).TagRestriction =
+                tags == null ? Array.Empty<string>() : (string[])tags.Clone();
             return this;
         }
 
         public CustomItemBuilder ContainerItemsVisible(bool visible = true)
         {
-            _onSpawnHooks.Add(go => { var c = go?.GetComponent<Container>(); if (c != null) c.itemsVisible = visible; });
+            (_containerSettings ??= new ItemContainerSettings()).ItemsVisible = visible;
             return this;
         }
 
         public CustomItemBuilder ContainerEncumberance(float multiplier)
         {
-            _onSpawnHooks.Add(go => { var c = go?.GetComponent<Container>(); if (c != null) c.encumberanceMult = multiplier; });
+            (_containerSettings ??= new ItemContainerSettings()).EncumbranceMultiplier = multiplier;
             return this;
         }
 
@@ -318,40 +443,171 @@ namespace ScavLib.item
         public CustomItemBuilder Description(string en) { _descs[DefaultLang] = en; return this; }
         public CustomItemBuilder Description(IDictionary<string, string> byLang) { CopyInto(byLang, _descs); return this; }
 
+        /// <summary>Runs a local callback once per spawned item, after its declared components are attached.</summary>
+        /// <remarks>With CUCoreLib the callback runs on the item's first Start, after CUCoreLib applies its item definition.</remarks>
         public CustomItemBuilder OnSpawn(Action<GameObject> hook) { _userOnSpawn = hook; return this; }
+
+        /// <summary>Attaches a component to each spawned item in either content backend.</summary>
+        /// <remarks>Use a concrete, non-generic MonoBehaviour type. A component already on the prefab is reused.</remarks>
+        public CustomItemBuilder WithComponent<T>() where T : MonoBehaviour
+        {
+            var component = typeof(T);
+            if (component == typeof(MonoBehaviour) || component.IsAbstract || component.IsGenericType)
+                throw new ArgumentException($"'{component.FullName}' must be a concrete, non-generic MonoBehaviour.");
+            if (!_spawnComponents.Contains(component))
+                _spawnComponents.Add(component);
+            return this;
+        }
+
+        internal ContentPreflightDefinition SnapshotForPreflight()
+        {
+            _overrides.TryGetValue(nameof(LiquidItemInfo.defaultContents), out var contents);
+            _overrides.TryGetValue(nameof(ItemInfo.qualities), out var qualities);
+            return new ContentPreflightDefinition("item", _id, _owner)
+            {
+                TemplateId = _templateId,
+                ItemFields = new Dictionary<string, object>(_overrides),
+                Sprite = _sprite,
+                LiquidFillSprite = _liquidFillSprite,
+                ContainerSettings = _containerSettings != null,
+                AdvancedItem = _advanced?.Snapshot(),
+                ItemArt = _art?.Snapshot(),
+                SpawnHook = _userOnSpawn != null || _onSpawnHooks.Count != 0,
+                SpawnComponents = _spawnComponents.Count != 0,
+                DefaultLiquids = (contents as List<LiquidStack>)?.Select(x => x.liquidId).ToArray() ?? Array.Empty<string>(),
+                Qualities = (qualities as List<CraftingQuality>)?.Select(x => x.id).ToArray() ?? Array.Empty<string>()
+            };
+        }
+
+        internal CustomItemBuilder CopyForBatch()
+        {
+            var copy = (CustomItemBuilder)MemberwiseClone();
+            copy.RegistrationResult = default;
+            copy._overrides = new Dictionary<string, object>(_overrides);
+            if (_overrides.TryGetValue(nameof(ItemInfo.qualities), out var qualities) && qualities is List<CraftingQuality> list)
+                copy._overrides[nameof(ItemInfo.qualities)] = list.Select(x => new CraftingQuality(x.id, x.amount)).ToList();
+            if (_overrides.TryGetValue(nameof(LiquidItemInfo.defaultContents), out var contents) && contents is List<LiquidStack> stacks)
+                copy._overrides[nameof(LiquidItemInfo.defaultContents)] = new List<LiquidStack>(stacks);
+            copy._onSpawnHooks = new List<Action<GameObject>>(_onSpawnHooks);
+            copy._spawnComponents = new List<Type>(_spawnComponents);
+            copy._containerSettings = _containerSettings?.Snapshot();
+            copy._advanced = _advanced?.Snapshot();
+            copy._art = _art?.Snapshot();
+            copy._names = new Dictionary<string, string>(_names);
+            copy._descs = new Dictionary<string, string>(_descs);
+            copy._instanceDefaults = new Dictionary<string, string>(_instanceDefaults, StringComparer.Ordinal);
+            return copy;
+        }
 
         public bool Register() => Register(out _);
 
         public bool Register(out string error)
         {
-            error = null;
+            if (ContentReloadTransaction.RegistrationBatch is ContentReloadBatch batch)
+            {
+                batch.Add(this);
+                RegistrationResult = ContentRegistrationResult.Pending.ForContent("item", _id, batch.Owner);
+                error = null;
+                return true;
+            }
+            ContentReloadTransaction.RequirePublication();
+            if (RegistrationResult.Status != ContentRegistrationStatus.Pending)
+            {
+                if (!ContentRegistrationResult.IsValidId(_id) || !ContentRegistrationResult.IsValidId(_templateId))
+                    RegistrationResult = Failed("Item and template IDs must be non-empty and have no surrounding whitespace.",
+                        !ContentRegistrationResult.IsValidId(_id) ? "id" : "template", "InvalidId");
+                else if (string.IsNullOrWhiteSpace(_owner))
+                    RegistrationResult = Failed(ContentRegistrationResult.MissingOwnerError, "owner", "MissingOwner");
+                else if (CclContentBackend.UnavailableReason is string reason)
+                    RegistrationResult = Failed(reason, "backend", "BackendUnavailable");
+                else if (!CclContentBackend.Initialized || Item.GlobalItems == null)
+                {
+                    _pending.Add(this);
+                    RegistrationResult = ContentRegistrationResult.Pending.ForContent("item", _id, _owner);
+                }
+                else
+                    Publish();
+            }
+            error = RegistrationResult.Error;
+            return RegistrationResult.Accepted;
+        }
 
+        private ContentRegistrationResult Failed(string reason, string path = "registration", string code = "RegistrationFailed") =>
+            ContentRegistrationResult.Failed("item", _id, _owner, reason, path, code);
+
+        private void Publish()
+        {
+            try
+            {
+                RegistrationResult = TryPublish(out var error, out var path, out var code) ?
+                    ContentRegistrationResult.Registered.ForContent("item", _id, ContentRegistrationResult.ResolveOwner(_owner)) :
+                    Failed(error, path, code);
+            }
+            catch (Exception ex)
+            {
+                RegistrationResult = Failed(ex.GetBaseException().Message);
+            }
+        }
+
+        private bool TryPublish(out string error, out string path, out string code)
+        {
             var vanilla = ResolveVanillaInfo(_templateId);
             if (vanilla == null)
             {
-
-                if (Item.GlobalItems == null && !_queued)
-                {
-                    _queued = true;
-                    _pending.Add(this);
-                    ScavLibPlugin.Log.LogInfo(
-                        $"[CustomItemBuilder] Deferring registration of '{_id}' " +
-                        $"(template '{_templateId}') until Item.SetupItems has run.");
-                    return true;
-                }
-
-                error = $"Cannot resolve vanilla ItemInfo for template '{_templateId}'. " +
-                        $"Either Item.SetupItems hasn't run yet AND the prefab has no " +
-                        $"serialized info field, or the template id is wrong. " +
-                        $"Defer registration to an OnWorldLoaded/OnEnabled callback.";
-                ScavLibPlugin.Log.LogError($"[CustomItemBuilder] {error}");
+                error = $"Cannot resolve ItemInfo for template '{_templateId}'.";
+                path = "template";
+                code = "UnknownTemplate";
                 return false;
             }
 
             ItemInfo cloned = CloneItemInfo(vanilla);
+            ItemAdjustments.RestoreTemplateFields(vanilla, cloned);
 
             ApplyOverrides(cloned);
 
+            var advanced = _advanced?.Snapshot();
+            var art = _art?.Snapshot();
+            if (art != null)
+            {
+                var prefab = PrefabTemplateCache.Resolve(_templateId) as GameObject;
+                var issue = art.Validate(prefab, cloned.wearable).FirstOrDefault();
+                if (issue.Message != null)
+                {
+                    error = issue.Message;
+                    path = issue.Path;
+                    code = "ItemAnimationField";
+                    return false;
+                }
+            }
+            if (advanced != null)
+            {
+                var prefab = PrefabTemplateCache.Resolve(_templateId) as GameObject;
+                if (!prefab)
+                {
+                    error = $"Cannot resolve item prefab for template '{_templateId}'.";
+                    path = "template";
+                    code = "UnknownTemplate";
+                    return false;
+                }
+                var issue = advanced.Validate(_templateId, prefab, cloned, cloned.wearable).FirstOrDefault();
+                if (issue.Message != null)
+                {
+                    error = issue.Message;
+                    path = issue.Path;
+                    code = "AdvancedItemField";
+                    return false;
+                }
+                if (patches.AdvancedItemPatches.UnavailableField(advanced) is string unavailable)
+                {
+                    error = $"The game patch required by '{unavailable}' did not load.";
+                    path = unavailable;
+                    code = "NativePatchUnavailable";
+                    return false;
+                }
+                advanced.ConfigureActions(cloned);
+            }
+
+            ItemUseEffect.Install(cloned, ContentRegistrationResult.ResolveOwner(_owner), _useEffects, _limbUseEffects);
             if (_pendingUseActionAppend != null)
             {
                 var vanillaUse = cloned.useAction;
@@ -399,49 +655,29 @@ namespace ScavLib.item
             cloned.fullName = _names.TryGetValue(DefaultLang, out var en) ? en : _id;
             cloned.description = _descs.TryGetValue(DefaultLang, out var d) ? d : "";
 
-            Action<GameObject> composedOnSpawn = ComposeOnSpawn();
+            var containerSettings = _containerSettings?.Snapshot();
+            Action<GameObject> composedOnSpawn = ComposeOnSpawn(CclContentBackend.Selected ? null : containerSettings);
 
-            var item = new CustomItem(_id, _owner, cloned, _sprite, _templateId,
-                _liquidFillSprite, composedOnSpawn,
+            var item = new CustomItem(_id, ContentRegistrationResult.ResolveOwner(_owner), cloned, _sprite, _templateId,
+                _liquidFillSprite ? _liquidFillSprite : art?.LiquidMask?.Frames[0].Sprite, composedOnSpawn,
                 new Dictionary<string, string>(_names),
-                new Dictionary<string, string>(_descs));
+                new Dictionary<string, string>(_descs), containerSettings,
+                _spawnComponents.ToArray(), advanced, art, new Dictionary<string, string>(_instanceDefaults, StringComparer.Ordinal), _metamorphicDrop,
+                _useEffects, _limbUseEffects);
 
-            return CustomItemRegistry.TryRegister(item, out error);
+            return CustomItemRegistry.TryRegister(item, out error, out path, out code);
         }
 
+        internal static bool HasPending => _pending.Count != 0;
+
+        // Drain deferred builders after vanilla item setup.
         internal static void FlushPending()
         {
-            if (_pending.Count == 0) return;
-
-            var snapshot = new List<CustomItemBuilder>(_pending);
+            if (!HasPending || Item.GlobalItems == null) return;
+            var snapshot = _pending.ToArray();
             _pending.Clear();
-
-            int ok = 0, fail = 0;
             foreach (var b in snapshot)
-            {
-                b._queued = false;
-                try
-                {
-                    if (b.Register(out var err)) ok++;
-                    else
-                    {
-                        fail++;
-                        ScavLibPlugin.Log.LogError(
-                            $"[CustomItemBuilder] Deferred registration of '{b._id}' " +
-                            $"failed after SetupItems: {err}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    fail++;
-                    ScavLibPlugin.Log.LogError(
-                        $"[CustomItemBuilder] Deferred registration of '{b._id}' threw: {ex}");
-                }
-            }
-
-            ScavLibPlugin.Log.LogInfo(
-                $"[CustomItemBuilder] FlushPending: {ok} ok, {fail} failed " +
-                $"(of {snapshot.Count} deferred).");
+                b.Publish();
         }
 
         private static ItemInfo ResolveVanillaInfo(string templateId)
@@ -471,7 +707,7 @@ namespace ScavLib.item
             }
         }
 
-        private static ItemInfo CloneItemInfo(ItemInfo src)
+        internal static ItemInfo CloneItemInfo(ItemInfo src)
         {
             var type = src.GetType();
 
@@ -490,20 +726,22 @@ namespace ScavLib.item
 
             foreach (var f in type.GetFields(BindingFlags.Instance | BindingFlags.Public))
             {
-                try { f.SetValue(dst, f.GetValue(src)); }
+                try { f.SetValue(dst, CopyItemField(f.GetValue(src))); }
                 catch { }
             }
-
-            if (dst.qualities != null)
-                dst.qualities = new List<CraftingQuality>(dst.qualities);
-
-            if (src is LiquidItemInfo srcLiquid && dst is LiquidItemInfo dstLiquid)
-            {
-                if (srcLiquid.defaultContents != null)
-                    dstLiquid.defaultContents = new List<LiquidStack>(srcLiquid.defaultContents);
-            }
-
+            dst.SetTags();
             return dst;
+        }
+
+        internal static object CopyItemField(object value)
+        {
+            if (value is List<CraftingQuality> qualities)
+                return qualities.Select(quality => quality == null ? null : new CraftingQuality(quality.id, quality.amount)).ToList();
+            if (value is List<LiquidStack> liquids)
+                return liquids.Select(liquid => liquid == null ? null : new LiquidStack(liquid.liquidId, liquid.amount)).ToList();
+            if (value is Recognition recognition) return new Recognition(recognition.min);
+            if (value is Array array) return array.Clone();
+            return value;
         }
 
         private void ApplyOverrides(ItemInfo target)
@@ -537,9 +775,9 @@ namespace ScavLib.item
             }
         }
 
-        private Action<GameObject> ComposeOnSpawn()
+        private Action<GameObject> ComposeOnSpawn(ItemContainerSettings containerSettings)
         {
-            if (_onSpawnHooks.Count == 0 && _userOnSpawn == null) return null;
+            if (_onSpawnHooks.Count == 0 && _userOnSpawn == null && containerSettings == null) return null;
 
             var hooks = new List<Action<GameObject>>(_onSpawnHooks);
             var userHook = _userOnSpawn;
@@ -556,6 +794,9 @@ namespace ScavLib.item
                             $"[CustomItemBuilder] Template OnSpawn hook #{i} on '{id}' threw: {ex}");
                     }
                 }
+                if (containerSettings != null && go != null)
+                    containerSettings.Apply(go.GetComponent<Container>());
+
                 if (userHook != null)
                 {
                     try { userHook(go); }

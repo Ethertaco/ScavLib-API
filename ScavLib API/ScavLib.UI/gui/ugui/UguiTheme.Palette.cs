@@ -3,9 +3,10 @@ using UnityEngine.UI;
 
 namespace ScavLib.gui.ugui
 {
+    // Colors used by window controls.
     public sealed partial class UguiTheme
     {
-
+        // Theme colors
         public sealed class PaletteData
         {
             public readonly ColorBlock ButtonColors;
@@ -17,15 +18,16 @@ namespace ScavLib.gui.ugui
             public readonly Color SliderTrackTint;
             public readonly Color SliderTrackOutline;
             public readonly Color SliderFillTint;
-
-            public readonly Color InputFieldBg;
-            public readonly Color InputPlaceholder;
-            public readonly Color CloseButtonTint;
-
+            // Input field colors
+            public readonly Color InputFieldBg;        // Input field background.
+            public readonly Color InputPlaceholder;    // Placeholder text color.
+            public readonly Color CloseButtonTint;     // Close button label color.
+            // Dropdowns, tooltips and toggle groups
+            /// <summary>Gets the tint of the dropdown arrow.</summary>
             public readonly Color DropdownArrowTint;
-
+            /// <summary>Gets the solid fallback background color for a tooltip without a nine-slice sprite.</summary>
             public readonly Color TooltipBg;
-
+            /// <summary>Gets the highlight color of a selected toggle group button.</summary>
             public readonly Color ToggleSelectedTint;
 
             public PaletteData(

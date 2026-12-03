@@ -2,6 +2,7 @@
 
 namespace ScavLib.mods
 {
+    /// <summary>Describes a required mod and its supported version range.</summary>
     public struct VersionedDependency
     {
         public string Name { get; }

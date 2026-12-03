@@ -2,9 +2,15 @@
 
 namespace ScavLib.util
 {
+    // Recovery helpers and normal vital ranges.
     public static partial class PlayerUtil
     {
+        // Recommended writes (respect game logic where possible)
 
+        /// <summary>
+        /// Add to hunger, clamped to 100. Negative amounts are allowed
+        /// (e.g. simulating a debuff) but the result is clamped at -100.
+        /// </summary>
         public static void Feed(float amount)
         {
             var body = GameUtil.GetBody();
@@ -12,6 +18,7 @@ namespace ScavLib.util
             body.hunger = Mathf.Clamp(body.hunger + amount, -100f, 100f);
         }
 
+        /// <summary>Add to thirst, clamped to 200 (over-hydration possible above 175).</summary>
         public static void Hydrate(float amount)
         {
             var body = GameUtil.GetBody();
@@ -19,6 +26,7 @@ namespace ScavLib.util
             body.thirst = Mathf.Clamp(body.thirst + amount, 0f, 200f);
         }
 
+        /// <summary>Add to stamina, clamped to 100.</summary>
         public static void RestoreStamina(float amount)
         {
             var body = GameUtil.GetBody();
@@ -26,6 +34,7 @@ namespace ScavLib.util
             body.stamina = Mathf.Clamp(body.stamina + amount, 0f, 100f);
         }
 
+        /// <summary>Add to energy, clamped to 100.</summary>
         public static void RestoreEnergy(float amount)
         {
             var body = GameUtil.GetBody();
@@ -33,9 +42,19 @@ namespace ScavLib.util
             body.energy = Mathf.Clamp(body.energy + amount, 0f, 100f);
         }
 
+        /// <summary>
+        /// Reset all vitals to safe values and heal every limb. Mirrors the
+        /// "last stand" recovery the game performs when the player narrowly
+        /// avoids death. Does NOT regrow dismembered limbs — once a limb is
+        /// gone, it stays gone.
+        ///
+        /// also clears any active Painkillers/Antidepressants/
+        /// SleepingPills components and resets the bad-sleep timer, mirroring
+        /// the full cleanup in Body.TryLastStand().
+        /// </summary>
         public static void HealAll(Body body)
         {
-
+            // Reset native recovery state.
             foreach (Limb limb in body.limbs)
             {
                 limb.muscleHealth = 100f;
@@ -84,7 +103,7 @@ namespace ScavLib.util
             body.venomCurrent = 0f;
             body.venomTotal = 0f;
             body.clawHealth = 100f;
-
+            // Clear additional ScavLib state.
             body.focusedLevel = 0f;
             body.horrifiedLevel = 0f;
             body.snowAmount = 0f;
@@ -99,26 +118,38 @@ namespace ScavLib.util
             if (body.TryGetComponent<Antidepressants>(out ad))
                 UnityEngine.Object.Destroy(ad);
 
+            // Reset the remaining recovery fields.
+
+            // Clear the Last Stand gate so TryLastStand can trigger again.
             body.triedRollingLastStand = false;
             body.succesfullyRolledLastStand = false;
 
+            // Clear lastStandTime to prevent happiness from decaying at 5 per second.
             body.lastStandTime = -1000f;
 
+            // Stop timed status coroutines, including leftover stimulant and sedative effects.
             CoUtils.instance.CancelAll();
 
+            // Reset multipliers for movement speed, blood pressure and carry capacity.
             body.weightOffset = 0f;
 
+            // Clear disfigurement so head muscle capacity is no longer capped at 50.
             body.disfigured = false;
 
+            // Clear missing-eye flags so bothEyesGone can recalculate.
             body.eyeGone = false;
             body.bothEyesGone = false;
 
+            // Reset rate offsets that affect heart rate and blood pressure.
             body.bloodPressureChangeFromMedicine = 0f;
 
+            // Clear caffeine's double stamina recovery and reduced energy use.
             body.caffeinated = 0f;
 
+            // Clear the effect immediately instead of waiting for its timer to expire.
             body.brainGrowSickness = 0f;
 
+            // Clear the effect that triples claw growth.
             body.clawRegrowTime = 0f;
         }
     }

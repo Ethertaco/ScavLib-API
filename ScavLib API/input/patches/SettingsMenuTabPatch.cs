@@ -9,7 +9,20 @@ using UnityEngine.UI;
 
 namespace ScavLib.input.patches
 {
-
+    /// <summary>
+    /// Postfix on SettingsMenu.SelectTab(SettingCategory).
+    ///
+    /// Behavior:
+    ///   • Any KeyBindDefinition that did NOT call .Category(...) is left
+    ///     completely alone — native SelectTab renders it normally.
+    ///   • Any KeyBindDefinition that DID declare a Category is:
+    ///       1) Located in spawnedSettings (1:1 mapped to Settings.settings
+    ///          filtered by category==Input);
+    ///       2) Destroyed; subsequent rows shift up by its height;
+    ///       3) Re-spawned at the bottom under a "─── Category ───" header.
+    ///   • If no mod declared Category, this Postfix returns immediately and
+    ///     no native row is touched.
+    /// </summary>
     [HarmonyPatch(typeof(SettingsMenu), nameof(SettingsMenu.SelectTab),
         new[] { typeof(Setting.SettingCategory) })]
     internal static class SettingsMenuTabPatch
@@ -25,6 +38,7 @@ namespace ScavLib.input.patches
         {
             if (__instance == null) return;
 
+            // Remove the custom rows and headings left by the previous tab.
             DestroyOurEntries(__instance.content);
 
             if (category != Setting.SettingCategory.Input) return;
@@ -56,13 +70,14 @@ namespace ScavLib.input.patches
             var registry = KeyBindRegistry.Internal_RegistryView;
             if (registry == null || registry.Count == 0) return;
 
+            // Group definitions with a Category in registration order.
             var groups = new List<KeyValuePair<string, List<KeyBindDefinition>>>();
             var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
 
             foreach (var kv in registry)
             {
                 var def = kv.Value;
-                if (string.IsNullOrEmpty(def.Category)) continue;
+                if (string.IsNullOrEmpty(def.Category)) continue; // Leave uncategorized definitions in the native list.
 
                 if (!indexOf.TryGetValue(def.Category, out int slot))
                 {
@@ -74,10 +89,12 @@ namespace ScavLib.input.patches
                 groups[slot].Value.Add(def);
             }
 
-            if (groups.Count == 0) return;
+            if (groups.Count == 0) return; // Keep the native layout when no mod requests grouping.
 
+            // Remove the native rows for grouped keys and close the gaps.
             HideAndCompactNativeRows(menu, groups);
 
+            // Append group headings and custom keybind rows at the bottom.
             float num = menu.content.sizeDelta.y;
             foreach (var grp in groups)
             {
@@ -88,6 +105,10 @@ namespace ScavLib.input.patches
             menu.content.sizeDelta = new Vector2(menu.content.sizeDelta.x, num);
         }
 
+        /// <summary>
+        /// Removes the native rows for grouped definitions and moves later rows upward.
+        /// This keeps the visible list contiguous.
+        /// </summary>
         private static void HideAndCompactNativeRows(
             SettingsMenu menu,
             List<KeyValuePair<string, List<KeyBindDefinition>>> groups)
@@ -101,6 +122,8 @@ namespace ScavLib.input.patches
                 foreach (var def in grp.Value)
                     toRemove.Add(def.FullId);
 
+            // Match the native SelectTab filter in Settings.settings.
+            // Input settings correspond to spawnedSettings in list order.
             var nativeOrder = new List<Setting>();
             if (Settings.settings != null)
             {
@@ -126,7 +149,7 @@ namespace ScavLib.input.patches
                 {
                     shift += rt.sizeDelta.y;
                     UnityEngine.Object.Destroy(go);
-                    spawned[i] = null;
+                    spawned[i] = null; // Clear the reference for the next native cleanup pass.
                 }
                 else if (shift > 0f)
                 {
@@ -159,7 +182,7 @@ namespace ScavLib.input.patches
                 var rt = g.GetComponent<RectTransform>();
                 rt.sizeDelta = new Vector2(menu.content.sizeDelta.x, 24f);
                 var t = g.GetComponent<TextMeshProUGUI>();
-                t.text = label;
+                t.text = label;                              // Show the supplied label verbatim.
                 MarkAndPlace(g, yOffset);
                 return rt.sizeDelta.y;
             }
@@ -167,7 +190,7 @@ namespace ScavLib.input.patches
             try
             {
                 var labelTxt = g.transform.GetChild(0).GetComponent<TextMeshProUGUI>();
-                if (labelTxt != null) labelTxt.text = label;
+                if (labelTxt != null) labelTxt.text = label; // Show the supplied label verbatim.
             }
             catch { }
 
@@ -187,6 +210,7 @@ namespace ScavLib.input.patches
             var rt2 = g.GetComponent<RectTransform>();
             return rt2 != null ? rt2.sizeDelta.y : 24f;
         }
+
 
         private static float SpawnKeybindRow(SettingsMenu menu, KeyBindDefinition def, float yOffset)
         {
@@ -263,7 +287,7 @@ namespace ScavLib.input.patches
         private static IEnumerator WaitForKeyPress(SettingKeybind keybind, TextMeshProUGUI txt)
         {
             txt.text = "...";
-
+            // Wait one frame so the click that opened rebinding cannot bind Mouse0.
             yield return null;
             yield return null;
 
@@ -272,7 +296,7 @@ namespace ScavLib.input.patches
                 foreach (object obj in Enum.GetValues(typeof(KeyCode)))
                 {
                     var kc = (KeyCode)obj;
-
+                    // Ignore mouse buttons during key capture.
                     if (kc >= KeyCode.Mouse0 && kc <= KeyCode.Mouse6) continue;
 
                     if (Input.GetKeyDown(kc))

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>ScavLib API.Audio</AssemblyName>
+    <RootNamespace>ScavLib.audio</RootNamespace>
+    <VorbisProjectDirectory>$(MSBuildProjectDirectory)\third_party\NVorbis</VorbisProjectDirectory>
+    <VorbisAssembly>$(VorbisProjectDirectory)\bin\$(Configuration)\netstandard2.1\ScavLib.Audio.Vorbis.dll</VorbisAssembly>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScavLib API.csproj" Private="false" />
+    <ProjectReference Include="$(VorbisProjectDirectory)\ScavLib.Audio.Vorbis.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      GlobalPropertiesToRemove="OutDir;OutputPath;TargetFramework" />
+    <Compile Remove="third_party\NVorbis\**\*.cs" />
+    <PackageReference Include="NLayer" Version="3.0.1" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <Reference Include="netstandard">
+      <HintPath>$(GameManagedDir)\netstandard.dll</HintPath>
+    </Reference>
+    <Reference Include="NLayer">
+      <HintPath>$(PkgNLayer)\lib\netstandard2.0\NLayer.dll</HintPath>
+    </Reference>
+    <Reference Include="ScavLib.Audio.Vorbis">
+      <HintPath>$(VorbisAssembly)</HintPath>
+    </Reference>
+    <AudioCodec Include="$(PkgNLayer)\lib\netstandard2.0\NLayer.dll;$(VorbisAssembly)" />
+    <EmbeddedResource Include="licenses\NLayer.txt" LogicalName="ScavLib.Audio.Licenses.NLayer.txt" />
+    <EmbeddedResource Include="third_party\NVorbis\LICENSE" LogicalName="ScavLib.Audio.Licenses.NVorbis.txt" />
+  </ItemGroup>
+
+  <Import Project="PackAudioCodecs.targets" />
+</Project>

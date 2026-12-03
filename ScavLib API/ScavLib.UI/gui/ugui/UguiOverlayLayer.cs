@@ -3,12 +3,16 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using ScavLib.gui.layout;
 using UnityEngine.UI;
 using UImage = UnityEngine.UI.Image;
 
 namespace ScavLib.gui.ugui
 {
-
+    // Shared overlay
+    // Tooltips and dropdowns share an overlay under UguiHost.UiRoot.
+    // Keep it as the last sibling so it renders above all windows.
+    /// <summary>Hosts dropdowns and tooltips in a shared uGUI layer above mod windows.</summary>
     public static class UguiOverlayLayer
     {
         private static bool _initialized;
@@ -16,8 +20,10 @@ namespace ScavLib.gui.ugui
         private static UguiOverlayDriver _driver;
         private static UguiTooltipOverlay _tooltip;
 
+        /// <summary>Gets the open dropdown, or null when all dropdowns are closed.</summary>
         internal static UguiDropdown OpenDropdown;
 
+        /// <summary>Gets the full-screen root that holds all tooltip and dropdown panels.</summary>
         public static RectTransform OverlayRoot
         {
             get
@@ -27,6 +33,7 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        /// <summary>Gets the shared tooltip, creating it on first access.</summary>
         internal static UguiTooltipOverlay Tooltip
         {
             get
@@ -36,15 +43,19 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        /// <summary>
+        /// Initializes the overlay once. UguiHost can call this when its UI root is ready.
+        /// Accessing OverlayRoot or Tooltip will also initialize it when necessary.
+        /// </summary>
         public static void EnsureInitialized()
         {
-
+            // Unity's null check detects a destroyed object and allows reconstruction.
             if (_initialized && _overlayRoot != null && _driver != null) return;
 
             var host = UguiHost.Instance;
             if (host == null || host.UiRoot == null)
             {
-
+                // Retry on the next access if the host is still starting.
                 return;
             }
 
@@ -77,11 +88,13 @@ namespace ScavLib.gui.ugui
             ScavLibPlugin.Log.LogInfo("[ScavLib.Ugui.OverlayLayer] Initialized.");
         }
 
+        /// <summary>Moves the overlay to the last sibling so it stays above new windows.</summary>
         internal static void BringToFront()
         {
             if (_overlayRoot != null) _overlayRoot.SetAsLastSibling();
         }
 
+        /// <summary>Closes the open dropdown, if any.</summary>
         internal static void CloseOpenDropdown()
         {
             if (OpenDropdown != null)
@@ -91,6 +104,7 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        /// <summary>Records the open dropdown and closes the previous one.</summary>
         internal static void RegisterOpenDropdown(UguiDropdown dd)
         {
             if (OpenDropdown != null && OpenDropdown != dd)
@@ -100,15 +114,17 @@ namespace ScavLib.gui.ugui
         }
     }
 
+    // Share a single raycast per frame between tooltips and dropdowns.
     internal sealed class UguiOverlayDriver : MonoBehaviour
     {
         private static readonly List<RaycastResult> _empty = new List<RaycastResult>();
 
         private void LateUpdate()
         {
-
+            // Raise the overlay so objects inserted under UiRoot cannot cover it.
             UguiOverlayLayer.BringToFront();
 
+            // Close dropdowns and hide tooltips while the console takes input.
             if (ConsoleScript.instance != null && ConsoleScript.instance.active)
             {
                 UguiOverlayLayer.CloseOpenDropdown();
@@ -126,20 +142,29 @@ namespace ScavLib.gui.ugui
                 casts = _empty;
             }
 
+            // Close a dropdown if the click lands outside its panel.
             var open = UguiOverlayLayer.OpenDropdown;
-            if (open != null)
+            if (open != null && !open.UsesHand)
                 open.HandleOutsideClick(casts);
 
-            UguiOverlayLayer.Tooltip?.Tick(casts);
+            // Find a hovered control with a ScavLib tooltip marker.
+            var hand = UiLayoutHand.Active;
+            if (hand != null) UguiOverlayLayer.Tooltip?.Tick(hand.Hits, hand.Position);
+            else UguiOverlayLayer.Tooltip?.Tick(casts);
         }
     }
 
+    // Store the tooltip data in a ScavLib-specific marker.
+    // The marker does not attach the vanilla UITooltip component.
+    // The game's tooltip search therefore skips ScavLib's hover text.
+    // This prevents duplicate tooltips.
     public sealed class UguiTooltipMarker : MonoBehaviour
     {
         public string TipName;
         public string TipDesc;
     }
 
+    // Position the tooltip panel and its two text rows at the pointer.
     internal sealed class UguiTooltipOverlay
     {
         private readonly UguiTheme _theme;
@@ -168,7 +193,9 @@ namespace ScavLib.gui.ugui
             _panelGo.transform.SetParent(_overlayRoot, false);
 
             _panelRect = _panelGo.AddComponent<RectTransform>();
-
+            // Use center anchors to match the local origin of overlayRoot.
+            // ScreenPointToLocalPointInRectangle uses that origin for the pointer.
+            // Keep the top-left pivot so the pointer offset positions that corner.
             _panelRect.anchorMin = new Vector2(0.5f, 0.5f);
             _panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             _panelRect.pivot = new Vector2(0f, 1f);
@@ -177,8 +204,9 @@ namespace ScavLib.gui.ugui
             UguiStyleApplier.ApplyNineSliceOrOutline(_panelGo, bg, _theme.Sprites.Panel,
                 _theme.Palette.TooltipBg, _theme);
             if (bg.sprite != null) bg.color = _theme.Palette.TooltipBg;
-            bg.raycastTarget = false;
+            bg.raycastTarget = false; // Let pointer raycasts pass through the tooltip.
 
+            // Stack the bold name above the description and fit the panel height to the text.
             var vlg = _panelGo.AddComponent<VerticalLayoutGroup>();
             vlg.padding = new RectOffset(
                 (int)m.TooltipPadding, (int)m.TooltipPadding,
@@ -201,6 +229,7 @@ namespace ScavLib.gui.ugui
             _built = true;
         }
 
+
         private TextMeshProUGUI MakeText(string name, float fontSize, FontStyles style)
         {
             var go = new GameObject(name);
@@ -219,7 +248,7 @@ namespace ScavLib.gui.ugui
             var le = go.AddComponent<LayoutElement>();
             le.preferredWidth = -1f;
             le.flexibleWidth = 0f;
-
+            // Wrap text when it reaches the maximum width.
             tmp.rectTransform.sizeDelta = new Vector2(
                 _theme.Metrics.TooltipMaxWidth - _theme.Metrics.TooltipPadding * 2f, 0f);
 
@@ -228,20 +257,24 @@ namespace ScavLib.gui.ugui
             return tmp;
         }
 
-        public void Tick(List<RaycastResult> casts)
+        /// <summary>Shows a tooltip for the first raycast hit with a tooltip marker.</summary>
+        public void Tick(List<RaycastResult> casts, Vector2? cursor = null)
         {
             EnsureBuilt();
 
             string tipName = null;
             string tipDesc = null;
 
+            // Read hover text from the UguiTooltipMarker.
+            // UIUtil.GetUITooltip scans for the game's UITooltip components.
+            // Keeping a separate marker prevents duplicate hover text.
             if (casts != null)
             {
                 for (int i = 0; i < casts.Count; i++)
                 {
                     var go = casts[i].gameObject;
                     if (go == null) continue;
-                    var marker = go.GetComponent<UguiTooltipMarker>();
+                    var marker = go.GetComponentInParent<UguiTooltipMarker>();
                     if (marker == null) continue;
                     if (!string.IsNullOrEmpty(marker.TipName) || !string.IsNullOrEmpty(marker.TipDesc))
                     {
@@ -258,6 +291,7 @@ namespace ScavLib.gui.ugui
                 return;
             }
 
+            // Hide text rows with no content.
             bool hasName = !string.IsNullOrEmpty(tipName);
             bool hasDesc = !string.IsNullOrEmpty(tipDesc);
             _nameTmp.gameObject.SetActive(hasName);
@@ -266,34 +300,41 @@ namespace ScavLib.gui.ugui
             if (hasDesc) _descTmp.text = tipDesc;
 
             if (!_panelGo.activeSelf) _panelGo.SetActive(true);
-            _panelRect.SetAsLastSibling();
+            _panelRect.SetAsLastSibling(); // Keep tooltips above dropdown panels.
 
-            FollowCursor();
+            FollowCursor(cursor ?? (Vector2)Input.mousePosition);
         }
 
-        private void FollowCursor()
+        private void FollowCursor(Vector2 cursor)
         {
             var m = _theme.Metrics;
             Vector2 local;
-
+            // Pass a null camera for a ScreenSpaceOverlay canvas.
+            // The returned local origin matches the center pivot and panel anchors.
+            // Use the local point directly as anchoredPosition.
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    _overlayRoot, Input.mousePosition, null, out local))
+                    _overlayRoot, cursor, null, out local))
                 return;
 
+            // Offset the tooltip down and to the right of the pointer.
             local += m.TooltipCursorOffset;
 
+            // Clamp the panel within the overlay rectangle.
+            // Bounds extend half the width and height in each direction from the center.
             var size = _panelRect.rect.size;
             float halfW = _overlayRoot.rect.width * 0.5f;
             float halfH = _overlayRoot.rect.height * 0.5f;
 
+            // Flip left if the panel would cross the right edge.
             if (local.x + size.x > halfW)
                 local.x = local.x - size.x - m.TooltipCursorOffset.x * 2f;
-
+            // Flip up if the panel would cross the bottom edge.
             if (local.y - size.y < -halfH)
                 local.y = local.y + size.y - m.TooltipCursorOffset.y * 2f;
 
             _panelRect.anchoredPosition = local;
         }
+
 
         public void HideImmediate()
         {
@@ -302,6 +343,7 @@ namespace ScavLib.gui.ugui
         }
     }
 
+    // The button shows the selected label and arrow. The overlay holds the options panel.
     public sealed class UguiDropdown
     {
         private readonly UguiTheme _theme;
@@ -310,6 +352,16 @@ namespace ScavLib.gui.ugui
         private readonly TextMeshProUGUI _labelTmp;
         private readonly List<string> _options;
         private readonly Action<int> _onChange;
+        private RectTransform _localPopupRoot;
+        internal bool UsesHand { get; private set; }
+
+        internal void UseLocalPopup(RectTransform root, bool hand)
+        {
+            _localPopupRoot = root;
+            UsesHand = hand;
+        }
+
+        internal bool BelongsTo(RectTransform root) => root && _bodyRect && _bodyRect.IsChildOf(root);
 
         private GameObject _panelGo;
         private RectTransform _panelRect;
@@ -322,6 +374,7 @@ namespace ScavLib.gui.ugui
         public string SelectedText =>
             (_index >= 0 && _index < _options.Count) ? _options[_index] : "";
 
+        // Use a black fill and white border and text. Dim the border on hover.
         private static readonly Color PanelBg = new Color(0f, 0f, 0f, 0.92f);
         private static readonly Color OptionBg = new Color(0f, 0f, 0f, 0.92f);
         private static readonly Color BorderNormal = Color.white;
@@ -371,7 +424,7 @@ namespace ScavLib.gui.ugui
         private void Expand()
         {
             UguiOverlayLayer.EnsureInitialized();
-            if (UguiOverlayLayer.OverlayRoot == null)
+            if (PopupRoot == null)
             {
                 ScavLibPlugin.Log.LogWarning(
                     "[ScavLib.Ugui.Dropdown] Expand aborted — OverlayRoot not ready.");
@@ -394,22 +447,27 @@ namespace ScavLib.gui.ugui
                 _panelGo.SetActive(false);
         }
 
+        private RectTransform PopupRoot => _localPopupRoot ? _localPopupRoot : UguiOverlayLayer.OverlayRoot;
+
         private void EnsurePanelBuilt()
         {
             if (_panelGo != null) return;
 
-            var overlay = UguiOverlayLayer.OverlayRoot;
+            var overlay = PopupRoot;
             if (overlay == null) return;
 
-            _panelGo = new GameObject("DropdownPanel");
+            _panelGo = new GameObject("DropdownPanel", typeof(RectTransform));
             _panelGo.layer = LayerMask.NameToLayer("UI");
             _panelGo.transform.SetParent(overlay, false);
+            if (_localPopupRoot) _panelGo.AddComponent<LayoutElement>().ignoreLayout = true;
 
-            _panelRect = _panelGo.AddComponent<RectTransform>();
-
+            _panelRect = (RectTransform)_panelGo.transform;
+            // Anchor the panel to the bottom-left corner of the full-screen overlay.
+            // Read the button's screen position directly to locate the panel.
+            // A single conversion keeps the offset consistent.
             _panelRect.anchorMin = Vector2.zero;
             _panelRect.anchorMax = Vector2.zero;
-            _panelRect.pivot = new Vector2(0f, 1f);
+            _panelRect.pivot = new Vector2(0f, 1f); // Use the top-left pivot so the panel extends downward.
             _panelRect.localScale = Vector3.one;
 
             var bg = _panelGo.AddComponent<UImage>();
@@ -469,7 +527,8 @@ namespace ScavLib.gui.ugui
 
             var btn = go.AddComponent<Button>();
             btn.targetGraphic = img;
-
+            // Use one color in all Button states.
+            // RefreshOptionVisuals supplies the visible state changes.
             var colors = ColorBlock.defaultColorBlock;
             colors.normalColor = OptionBg;
             colors.highlightedColor = OptionBg;
@@ -519,6 +578,7 @@ namespace ScavLib.gui.ugui
             _optionBorderRoots.Add(borderRoot);
         }
 
+        /// <summary>Creates a border from four one-pixel strips inside the parent and returns its root.</summary>
         private Transform BuildBorderFrame(GameObject parent, Color color, float thickness)
         {
             var frameGo = new GameObject("Border");
@@ -580,20 +640,56 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        // Position the dropdown using screen pixels.
+        /// <summary>
+        /// Places the panel below the dropdown button.
+        ///
+        /// The button and overlay both use ScreenSpaceOverlay.
+        /// WorldToScreenPoint and InverseTransformPoint can offset the resulting position
+        /// when CanvasScaler scales the canvas with the screen.
+        /// GetWorldCorners also needs layout to be current
+        /// before the button's bounds can be used.
+        ///
+        /// The overlay's transform coordinates correspond to screen pixels.
+        /// The button rectangle provides its screen bounds regardless of its pivot.
+        /// Use those bounds to locate the panel relative to the button.
+        /// Convert the result once with ScreenPointToLocalPointInRectangle.
+        /// This keeps placement aligned with CanvasScaler.
+        /// </summary>
         private void PositionPanelUnderBody()
         {
-            var overlay = UguiOverlayLayer.OverlayRoot;
+            var overlay = PopupRoot;
             if (overlay == null || _bodyRect == null || _panelRect == null) return;
 
             RebuildLayoutUpwards(_bodyRect);
 
+            if (_localPopupRoot)
+            {
+                var bounds = new Vector3[4];
+                _bodyRect.GetWorldCorners(bounds);
+                Vector2 bottom = overlay.InverseTransformPoint(bounds[0]);
+                Vector2 top = overlay.InverseTransformPoint(bounds[1]);
+                Vector2 right = overlay.InverseTransformPoint(bounds[3]);
+                _panelRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, right.x - bottom.x);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_panelRect);
+                float height = _panelRect.rect.height;
+                float y = bottom.y - height < overlay.rect.yMin ? top.y + height : bottom.y;
+                _panelRect.anchoredPosition = new Vector2(bottom.x - overlay.rect.xMin, y - overlay.rect.yMin);
+                return;
+            }
+
+            // Read the button bounds in screen pixels on the overlay canvas.
+            // The transform position gives the button's pivot.
+            // GetWorldCorners supplies the corners instead,
+            // so placement works with any button pivot.
             Vector3[] corners = new Vector3[4];
             _bodyRect.GetWorldCorners(corners);
+            // Under ScreenSpaceOverlay the corner coordinates are screen pixels.
+            Vector2 screenBL = new Vector2(corners[0].x, corners[0].y); // Bottom left.
+            Vector2 screenTL = new Vector2(corners[1].x, corners[1].y); // Top left.
+            Vector2 screenTR = new Vector2(corners[2].x, corners[2].y); // Top right.
 
-            Vector2 screenBL = new Vector2(corners[0].x, corners[0].y);
-            Vector2 screenTL = new Vector2(corners[1].x, corners[1].y);
-            Vector2 screenTR = new Vector2(corners[2].x, corners[2].y);
-
+            // Retry after layout if all corner coordinates are zero.
             if (screenBL == Vector2.zero && screenTR == Vector2.zero)
             {
                 ScavLibPlugin.Log.LogWarning(
@@ -604,6 +700,9 @@ namespace ScavLib.gui.ugui
                 return;
             }
 
+            // Convert screen pixels to overlay-local coordinates with a null camera.
+            // The overlay stretches across the whole screen.
+            // The returned local position is relative to the overlay center.
             Vector2 localBL, localTL, localTR;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 overlay, screenBL, null, out localBL);
@@ -615,6 +714,11 @@ namespace ScavLib.gui.ugui
             float panelWidth = Mathf.Abs(localTR.x - localBL.x);
             if (panelWidth < 1f) panelWidth = 120f;
 
+            // The panel anchors are at the overlay's bottom-left corner.
+            // anchoredPosition places the panel's top-left pivot relative to that anchor.
+            // The screen conversion uses the overlay center as its origin.
+            // Shift the returned position by half the width and height
+            // to express it relative to the bottom-left anchor.
             float halfW = overlay.rect.width * 0.5f;
             float halfH = overlay.rect.height * 0.5f;
 
@@ -622,12 +726,15 @@ namespace ScavLib.gui.ugui
             Vector2 anchoredTL = new Vector2(localTL.x + halfW, localTL.y + halfH);
 
             _panelRect.sizeDelta = new Vector2(panelWidth, _panelRect.sizeDelta.y);
-
+            // The top-left pivot lets the panel extend downward.
+            // Align that pivot with the button's bottom-left corner.
             _panelRect.anchoredPosition = anchoredBL;
 
+            // Update layout before checking whether the panel fits on screen.
             LayoutRebuilder.ForceRebuildLayoutImmediate(_panelRect);
             float panelHeight = _panelRect.rect.height;
 
+            // When there is no room below, align the panel's bottom edge with the button's top edge.
             if (anchoredBL.y - panelHeight < 0f)
             {
                 _panelRect.anchoredPosition = new Vector2(
@@ -661,10 +768,15 @@ namespace ScavLib.gui.ugui
                 PositionPanelUnderBody();
         }
 
-        internal void HandleOutsideClick(List<RaycastResult> casts)
+        internal void HandleOutsideClick(List<RaycastResult> casts, bool? pressed = null)
         {
             if (_panelGo == null || !_panelGo.activeSelf) return;
-            if (!Input.GetMouseButtonDown(0)) return;
+            if (!_bodyRect || !_bodyRect.gameObject.activeInHierarchy)
+            {
+                UguiOverlayLayer.CloseOpenDropdown();
+                return;
+            }
+            if (!(pressed ?? Input.GetMouseButtonDown(0))) return;
 
             bool insidePanel = false;
             bool insideBody = false;
@@ -683,9 +795,14 @@ namespace ScavLib.gui.ugui
         }
     }
 
+
+
+
+
+    // WithTooltip attaches a UguiTooltipMarker to a control.
     public static class UguiTooltipExtensions
     {
-
+        /// <summary>Adds a tooltip to a component and returns it for chaining.</summary>
         public static T WithTooltip<T>(this T component, string name, string desc = "")
             where T : Component
         {
@@ -694,6 +811,7 @@ namespace ScavLib.gui.ugui
             return component;
         }
 
+        /// <summary>Adds a tooltip to a GameObject and returns it for chaining.</summary>
         public static GameObject WithTooltip(this GameObject go, string name, string desc = "")
         {
             AttachTooltip(go, name, desc);
@@ -704,11 +822,15 @@ namespace ScavLib.gui.ugui
         {
             if (go == null) return;
 
+            // Store the hover text in a UguiTooltipMarker.
+            // UIUtil.GetUITooltip queries the game's UITooltip component.
+            // A ScavLib marker avoids a duplicate vanilla tooltip.
             var marker = go.GetComponent<UguiTooltipMarker>();
             if (marker == null) marker = go.AddComponent<UguiTooltipMarker>();
             marker.TipName = name ?? "";
             marker.TipDesc = desc ?? "";
 
+            // The control must receive raycasts so the overlay can hit its marker.
             var graphic = go.GetComponent<Graphic>();
             if (graphic != null) graphic.raycastTarget = true;
         }

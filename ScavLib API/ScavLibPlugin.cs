@@ -3,6 +3,8 @@ using BepInEx.Logging;
 using HarmonyLib;
 using ScavLib.bootstrap;
 using ScavLib.command;
+using ScavLib.compat.casmp;
+using ScavLib.compat.ccl;
 using ScavLib.i18n;
 using ScavLib.mods;
 using System.Collections.Generic;
@@ -11,11 +13,13 @@ using UnityEngine;
 
 namespace ScavLib
 {
+    /// <summary>Initializes the ScavLib runtime, its patches, and optional modules.</summary>
     [BepInPlugin("com.kanisuko.scavlib", "ScavLib", Version)]
-    [BepInDependency("KrokoshaCasualtiesMP", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(CclContentBackend.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(TogetherSession.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
     public class ScavLibPlugin : BaseUnityPlugin
     {
-        public const string Version = "0.10.0";
+        public const string Version = "0.11.0";
 
         public static ScavLibPlugin Instance { get; private set; }
 
@@ -38,13 +42,46 @@ namespace ScavLib
         {
             Instance = this;
             Log = base.Logger;
+            content.ContentBatch.CaptureGameThread();
+            content.HotReload.Initialize();
+            development.TogetherTestLauncher.RegisterConfigured(Config);
+            assets.ModAssets.Initialize();
 
             _harmony = new Harmony("com.kanisuko.scavlib");
 
             string pluginDir = Path.GetDirectoryName(Info.Location);
 
-            // Apply all patches, fault-isolated one at a time.
+            CclContentBackend.Initialize(_harmony);
+            content.ContentPreflightCatalog.CaptureStartupLiquids();
+            Log.LogInfo($"[ScavLib] Content backend: {CclContentBackend.Description}.");
+            TogetherSession.Initialize();
             ApplyPatchesIndividually();
+            world.TileRuntime.Available = PatchStatus.TryGetValue(nameof(world.TileWorldPatch), out bool tilePatch) && tilePatch;
+            world.WorldLiquidRuntime.Available = PatchStatus.TryGetValue(nameof(world.WorldLiquidPatch), out bool liquidPatch) && liquidPatch;
+            world.NativeFluidRuntime.GridMirrorReady = PatchStatus.TryGetValue(nameof(world.WorldLiquidNativeGridScope), out bool fluidGrid) && fluidGrid;
+            world.PlaceableNativeDamage.Install();
+            world.WorldBuildings.BindCcl(_harmony);
+            item.patches.ItemEconomyPatches.Install();
+            item.ItemEconomy.Initialize();
+            item.BandageRecovery.Initialize();
+            item.ItemVisualSave.Initialize();
+            liquid.CustomLiquidBuilder.FlushPending();
+            TogetherMessages.Initialize();
+            TogetherWorldAudio.Initialize();
+            TogetherMinigames.Initialize();
+            TogetherSpriteEffects.Initialize();
+            network.ModNetwork.Initialize();
+            TogetherRoomSync.Initialize();
+            TogetherBodyAnimations.Initialize();
+            TogetherWorldLiquids.Initialize();
+            NativeTogetherContent.Initialize();
+            TogetherBatterySync.Initialize();
+            TogetherRecipeVariants.Initialize();
+            TogetherCraftEvents.Initialize();
+            TogetherStatusSync.Initialize();
+            TogetherWorldSave.Initialize();
+            TogetherTraderStock.Initialize();
+            TogetherPlaceables.Initialize();
 
             CommandRegistry.Init();
 
@@ -56,19 +93,23 @@ namespace ScavLib
                 Harmony = _harmony,
                 Log = Log,
                 Version = Version,
-                PluginDir = pluginDir
+                PluginDir = pluginDir,
+                UsesExternalContentBackend = CclContentBackend.Selected
             };
             ScavLibModuleHost.DiscoverAndInit(moduleCtx);
 
             compat.RivalFrameworkDetector.CheckAndWarn();
-            compat.krokmp.KrokMpBridge.Init(_harmony);
 
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnFirstSceneLoaded;
 
             // Auto-register ScavLib's own i18n.
             try
             {
-                i18n.LocaleManager.AutoRegister("ScavLib", pluginDir);
+                LocaleManager.RegisterString(Info.Metadata.GUID, "sla.modsettings.reset", "Restore defaults");
+                LocaleManager.RegisterString(Info.Metadata.GUID, "sla.modsettings.capture", "Press a key (Esc cancels, Delete clears)");
+                LocaleManager.AutoRegister(Info.Metadata.GUID, pluginDir);
+                LocaleManager.DiscoverStandalonePacks(Path.Combine(Paths.ConfigPath, "ScavLib", "Locales"),
+                    Path.Combine(Paths.PluginPath, "ScavLibLocales"));
             }
             catch (System.Exception ex)
             {
@@ -88,6 +129,12 @@ namespace ScavLib
             Log.LogInfo($"ScavLib {Version} loaded successfully.");
         }
 
+        private void Update()
+        {
+            TogetherStatusSync.Tick();
+            TogetherRecipeVariants.Tick();
+        }
+
         private void OnFirstSceneLoaded(
             UnityEngine.SceneManagement.Scene scene,
             UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -95,6 +142,7 @@ namespace ScavLib
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnFirstSceneLoaded;
             Log.LogInfo($"[ScavLib] First scene '{scene.name}' loaded — spawning input host.");
             SpawnInputHosts();
+            DevelopmentHost.Spawn();
         }
 
         private void ApplyPatchesIndividually()
@@ -104,31 +152,102 @@ namespace ScavLib
                 typeof(command.CommandRegistryPatch),
                 typeof(event_bus.patches.WorldLoadedPatch),
                 typeof(event_bus.patches.LayerLoadedPatch),
+                typeof(event_bus.patches.RunStartedPatch),
                 typeof(event_bus.patches.WorldDestroyedPatch),
                 typeof(event_bus.patches.WorldUnloadingContinueRunPatch),
                 typeof(event_bus.patches.WorldUnloadingSaveAndExitPatch),
-                typeof(event_bus.patches.ItemDropPatch),
-                typeof(event_bus.patches.ItemPickupPatch),
+                typeof(event_bus.patches.ItemMovementPatch),
+                typeof(event_bus.patches.InventoryTransactionPatch),
+                typeof(event_bus.patches.RestoreInventoryEventsPatch),
+                typeof(event_bus.patches.ItemUseEvents),
+                typeof(event_bus.patches.FoodEatenPatch),
+                typeof(event_bus.patches.LiquidDrinkEvents),
+                typeof(event_bus.patches.WearableEvents),
+                typeof(event_bus.patches.ItemPointerEvents),
+                typeof(event_bus.patches.BodyActionEvents),
+                typeof(event_bus.patches.BodyHealedPatch),
+                typeof(event_bus.patches.LimbTreatmentEvents),
+                typeof(event_bus.patches.CraftEventPatches),
+                typeof(event_bus.patches.CraftResultSpawnPatch),
+                typeof(item.patches.BatteryUnloadPatch),
+                typeof(item.patches.NativeFlashlightPatch),
+                typeof(item.patches.RoomItemPatches),
+                typeof(item.patches.AdvancedItemPatches.ConfigureAdvancedItemPatch),
+                typeof(item.patches.AdvancedItemPatches.AdvancedGunTriggerPatch),
+                typeof(item.patches.AdvancedItemPatches.ConfigureBatteryPatch),
+                typeof(item.patches.AdvancedItemPatches.AdvancedWearablePositionPatch),
+                typeof(item.patches.NativeItemArtPatches),
+                typeof(item.patches.MetamorphicDrops),
+                typeof(item.BandageRecovery),
+                typeof(liquid.ContainerLiquidPatches.CanRandomLiquidPatch),
 
-                // --- custom content ---
-                typeof(item.patches.ItemSetupItemsPatch),
-                typeof(item.patches.UtilsCreatePatch.PosRot),
-                typeof(item.patches.UtilsCreatePatch.Parented),
-                typeof(item.patches.ConsoleSpawnAutofillPatch),
-                typeof(recipe.patches.RecipesSetUpRecipesPatch),
-                typeof(recipe.patches.RecipeResultSpritePatch),
                 typeof(i18n.LocalePatches),
+                typeof(i18n.GameDialogue.ObserveDialogue),
 
-                // --- save compatibility ---
-                typeof(save.patches.SaveGamePatch),
-                typeof(save.patches.TryLoadGamePatch),
-
-                // --- keybind API ---
+                // keybind API
                 typeof(input.patches.SettingsDefaultsPatch),
                 typeof(input.patches.SettingsLoadPostPatch),
                 typeof(input.patches.SettingsMenuTabPatch),
+                typeof(config.ModSettingsMenuPatch),
+                typeof(config.RunSettingsMenuPatch),
+                typeof(minigame.Minigames.MinigameEndPatch),
+                typeof(minigame.Minigames.MinigameInteractionPatch),
+                typeof(minigame.Minigames.AttachedMinigameUpdatePatch),
+                typeof(save.patches.NativeItemSavePatch),
+                typeof(save.patches.NativeItemLoadPatch),
+                typeof(save.patches.NativeGlobalSavePatch),
+                typeof(status.StatusMoodlePatch),
+                typeof(status.WoundViewStatusPatch),
+                typeof(assets.BodyAnimationVisualPatch),
+                typeof(status.StatusClockPatch),
+                typeof(status.DeadBodyStatusPatch),
+                typeof(status.BodyStatPatches.MovementStatPatch),
+                typeof(status.BodyStatPatches.JumpStatPatch),
+                typeof(status.BodyStatPatches.PeriodicStatPatch),
+                typeof(status.BodyStatPatches.PainStatPatch),
+                typeof(status.BodyStatPatches.CirculationStatPatch),
+                typeof(world.PlaceableWorldPatch),
+                typeof(world.TileWorldPatch),
+                typeof(world.WorldLiquidPatch),
+                typeof(world.WorldLiquidNativeGridScope),
+                typeof(world.PlaceableImpactPatch),
+                typeof(world.WorldLiquidWetPatch),
+                typeof(world.PlaceableToggleInputPatch),
+                typeof(recipe.patches.RecipesSetUpRecipesPatch),
+                typeof(recipe.patches.RecipeVisibilityPatch),
+                typeof(recipe.patches.RecipeTryCraftPatch),
+                typeof(recipe.patches.BlueprintRecipePatch),
+                typeof(recipe.patches.RecipeTryMakePatch),
+                typeof(recipe.patches.NativeCategorySelectionPatch),
+                typeof(recipe.patches.RefreshCraftingTabsPatch),
+                typeof(recipe.patches.FilterCraftingTabsPatch),
+                typeof(content.ContentPreflightCatalog.CaptureItems),
+                typeof(content.ContentPreflightCatalog.CaptureRecipes),
+                typeof(liquid.ContainerLiquidPatches.DrinkLiquidPatch),
+                typeof(liquid.ContainerLiquidPatches.TopicalLiquidPatch),
+                typeof(liquid.ContainerLiquidPatches.InjectedLiquidPatch),
             };
 
+            var contentPatches = CclContentBackend.Selected
+                ? new[] { typeof(CclContentReadyPatch), typeof(CclNetworkSnapshotPatch), typeof(CclRoomItemRuntimePatch), typeof(CclRoomItemSpawnPatch),
+                    typeof(CclItemSpawnPatch), typeof(CclRecipeResultPatch), typeof(CclNativeItemTemplatePatch),
+                    typeof(CclLiquidDangerPatch), typeof(item.CclItemAdjustmentPatch), typeof(recipe.CclRecipeEditArrivalPatch) }
+                : new[]
+                {
+                    typeof(item.patches.ItemSetupItemsPatch),
+                    typeof(item.patches.UtilsCreatePatch.PosRot),
+                    typeof(item.patches.UtilsCreatePatch.Parented),
+                    typeof(item.patches.ConsoleSpawnAutofillPatch),
+                    typeof(recipe.patches.RecipeResultSpritePatch),
+                    typeof(liquid.ContainerLiquidPatches.BarrelRandomLiquidPatch),
+                };
+
+            ApplyPatchGroup(contentPatches);
+            ApplyPatchGroup(patchTypes);
+        }
+
+        private void ApplyPatchGroup(System.Type[] patchTypes)
+        {
             foreach (var t in patchTypes)
             {
                 string name = t.Name;

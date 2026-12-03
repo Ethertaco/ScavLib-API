@@ -7,7 +7,18 @@ using UImage = UnityEngine.UI.Image;
 
 namespace ScavLib.gui.ugui
 {
-
+    /// <summary>
+    /// Lays out a horizontal row inside UguiBuilder using the local _cursorX.
+    /// The builder's vertical cursor advances only when the row ends.
+    ///
+    /// Create a row with UguiBuilder.BeginHorizontal() and add controls to it.
+    /// Call End() or dispose the row to report its height back to the builder.
+    ///
+    /// Children can use fixed widths, text widths or equal shares of the remaining width.
+    /// Use AddSmallButton(label, onClick, fixedWidth) for a fixed width.
+    /// Omit the width to size the button from TMP.preferredWidth and padding.
+    /// Use AddFlexibleSmallButton(...) to distribute remaining width at End().
+    /// </summary>
     public sealed class UguiHorizontalRow : IDisposable
     {
         private readonly RectTransform _rowRect;
@@ -19,6 +30,7 @@ namespace ScavLib.gui.ugui
 
         private float _cursorX;
 
+        // Queue flexible children and place them together when the row ends.
         private readonly List<FlexItem> _flexItems = new List<FlexItem>();
         private bool _ended;
 
@@ -41,6 +53,7 @@ namespace ScavLib.gui.ugui
             _cursorX = 0f;
         }
 
+        /// <summary>Adds a fixed-width small button.</summary>
         public Button AddSmallButton(string label, Action onClick, float fixedWidth)
         {
             float w = Mathf.Max(fixedWidth, _theme.Metrics.SmallButtonMinWidth);
@@ -49,6 +62,7 @@ namespace ScavLib.gui.ugui
             return btn;
         }
 
+        /// <summary>Adds a small button sized to its text.</summary>
         public Button AddSmallButton(string label, Action onClick)
         {
             float w = MeasureButtonWidth(label);
@@ -57,11 +71,17 @@ namespace ScavLib.gui.ugui
             return btn;
         }
 
+        /// <summary>
+        /// Queues a button that gets an equal share of the remaining width at End().
+        /// Use this for rows such as tab headers that need equal-width buttons.
+        /// When mixed with fixed or text-sized buttons, flexible buttons share only the remaining space.
+        /// </summary>
         public void AddFlexibleSmallButton(string label, Action onClick)
         {
             _flexItems.Add(new FlexItem { Label = label, OnClick = onClick });
         }
 
+        /// <summary>Lays out flexible children and advances the builder by the row height.</summary>
         public void End()
         {
             if (_ended) return;
@@ -74,6 +94,8 @@ namespace ScavLib.gui.ugui
         }
 
         public void Dispose() => End();
+
+        // Layout and rendering
 
         private void LayoutFlexItems()
         {
@@ -111,6 +133,7 @@ namespace ScavLib.gui.ugui
             if (f == null || string.IsNullOrEmpty(label))
                 return _theme.Metrics.SmallButtonMinWidth;
 
+            // Measure a temporary TMP label so sizing is available before rendering.
             var measureGo = new GameObject("__measure");
             measureGo.hideFlags = HideFlags.HideAndDontSave;
             var tmp = measureGo.AddComponent<TextMeshProUGUI>();
@@ -125,7 +148,7 @@ namespace ScavLib.gui.ugui
 
         private Button BuildButtonAt(string label, Action onClick, float x, float width)
         {
-
+            // Anchor the child at the top left and set its horizontal offset and width.
             var go = new GameObject("SmallButton");
             go.layer = LayerMask.NameToLayer("UI");
             go.transform.SetParent(_rowRect, false);
@@ -135,18 +158,19 @@ namespace ScavLib.gui.ugui
             rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0f, 0.5f);
             rect.anchoredPosition = new Vector2(x, 0f);
-            rect.sizeDelta = new Vector2(width, 0f);
+            rect.sizeDelta = new Vector2(width, 0f); // The anchors stretch the child across the full row height.
 
             var img = go.AddComponent<UImage>();
-
+            // Use the sliced uiBlockNano sprite when available, with a solid fill and double outline as fallback.
             UguiStyleApplier.ApplyNineSliceOrOutline(go, img, _theme.Sprites.Button, Color.black, _theme);
-            img.raycastTarget = true;
+            img.raycastTarget = true; // Keep raycasts enabled for input blocking and tooltip hits.
 
             var btn = go.AddComponent<Button>();
             btn.colors = _theme.Palette.ButtonColors;
             btn.targetGraphic = img;
             if (onClick != null) btn.onClick.AddListener(() => onClick());
 
+            // Stretch the centered label within SmallButtonPadding and let raycasts reach the button.
             var textGo = new GameObject("Text");
             textGo.layer = LayerMask.NameToLayer("UI");
             textGo.transform.SetParent(go.transform, false);

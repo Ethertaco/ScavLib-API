@@ -5,7 +5,13 @@ using UnityEngine;
 
 namespace ScavLib.gui.ugui
 {
-
+    /// <summary>
+    /// Controls the numeric stepper created by AddNumberField.
+    /// Keeps the input field and step buttons in sync, parses text and clamps the value.
+    ///
+    /// UguiBuilder.AddNumberField supplies the controls, step size, bounds, integer mode and callback.
+    /// Read Value and use SetValue to update the text and optionally notify the caller.
+    /// </summary>
     public sealed class UguiNumberField : MonoBehaviour
     {
         private TMP_InputField _input;
@@ -15,7 +21,7 @@ namespace ScavLib.gui.ugui
         private float _max;
         private bool _isInteger;
         private Action<float> _onChange;
-        private bool _suppress;
+        private bool _suppress; // Prevents SetText from recursing through the input callback.
 
         public float Value => _value;
 
@@ -65,7 +71,7 @@ namespace ScavLib.gui.ugui
             if (TryParse(text, out float parsed))
                 SetValue(parsed, notify: true);
             else
-                SetValue(_value, notify: false);
+                SetValue(_value, notify: false); // Restore the last valid value when parsing fails.
         }
 
         private bool TryParse(string text, out float result)

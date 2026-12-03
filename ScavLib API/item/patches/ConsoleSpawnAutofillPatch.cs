@@ -3,7 +3,8 @@ using HarmonyLib;
 
 namespace ScavLib.item.patches
 {
-
+    /// <summary>Adds custom item IDs to the spawn command's suggestions.</summary>
+    /// <remarks>Append to the native list after the console registers its spawn commands on first open.</remarks>
     [HarmonyPatch(typeof(ConsoleScript), nameof(ConsoleScript.RegisterSpawnEntities))]
     internal static class ConsoleSpawnAutofillPatch
     {
@@ -15,6 +16,7 @@ namespace ScavLib.item.patches
                 var cmd = ConsoleScript.SearchExact("spawn");
                 if (cmd == null) return;
 
+                // Initialize missing suggestions while preserving any native entries.
                 if (cmd.argAutofill == null)
                     cmd.argAutofill = new System.Collections.Generic.Dictionary<int, List<string>>();
 

@@ -5,13 +5,34 @@ using UnityEngine;
 
 namespace ScavLib.input
 {
-
+    /// <summary>
+    /// Per-mod keybinds.json read/write helper.
+    ///
+    /// File schema:
+    ///     {
+    ///       "dash": "G",
+    ///       "hookshot": "H"
+    ///     }
+    ///
+    /// Keys are LocalIds (not FullIds — the mod folder name already
+    /// disambiguates by owner). Values are <see cref="KeyCode"/> names
+    /// as produced by KeyCode.ToString(); parsing tolerates unknown
+    /// names by falling back to KeyCode.None.
+    ///
+    /// Writes are atomic: data goes to a sibling .tmp file first, then
+    /// replaces the live file. If parsing the existing file fails the
+    /// store treats it as empty and a subsequent write rewrites it.
+    /// </summary>
     internal static class ModKeybindStore
     {
-
+        // owner (lowercased) → (localId → KeyCode)
         private static readonly Dictionary<string, Dictionary<string, KeyCode>> _cache
             = new Dictionary<string, Dictionary<string, KeyCode>>();
 
+        /// <summary>
+        /// Read all keybinds for the given owner. First call loads from
+        /// disk and caches; subsequent calls return cached state.
+        /// </summary>
         internal static Dictionary<string, KeyCode> Load(string owner)
         {
             string safe = ScavLibPaths.SafeOwnerName(owner);
@@ -50,6 +71,10 @@ namespace ScavLib.input
             return dict;
         }
 
+        /// <summary>
+        /// Try to read a single localId. Returns true and outputs the
+        /// stored KeyCode if present.
+        /// </summary>
         internal static bool TryGet(string owner, string localId, out KeyCode value)
         {
             value = KeyCode.None;
@@ -60,6 +85,10 @@ namespace ScavLib.input
             return dict.TryGetValue(safeLocal, out value);
         }
 
+        /// <summary>
+        /// Persist a single localId → KeyCode pair. Atomic. Creates the
+        /// mod folder on demand. Silently logs and returns on IO error.
+        /// </summary>
         internal static void Save(string owner, string localId, KeyCode value)
         {
             string safeLocal = ScavLibPaths.SafeLocalId(localId);
@@ -73,6 +102,7 @@ namespace ScavLib.input
             string path = ScavLibPaths.KeybindsFile(owner);
             if (path == null) return;
 
+            // Serialize as string-name dict for human readability.
             var serializable = new Dictionary<string, string>(dict.Count);
             foreach (var kv in dict) serializable[kv.Key] = kv.Value.ToString();
 

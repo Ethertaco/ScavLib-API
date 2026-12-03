@@ -2,9 +2,10 @@
 
 namespace ScavLib.gui.ugui
 {
+    // Layout, spacing, and control dimensions.
     public sealed partial class UguiTheme
     {
-
+        // Layout dimensions
         public sealed class MetricsData
         {
             public readonly float RowHeight;
@@ -18,45 +19,52 @@ namespace ScavLib.gui.ugui
             public readonly float TitleTextInset;
             public readonly Vector2 WindowDefaultSize;
 
+            // Horizontal row controls
             public readonly float SmallButtonHeight;
             public readonly float SmallButtonPadding;
             public readonly float SmallButtonMinWidth;
             public readonly float HorizontalSpacing;
 
+            // Tab controls
             public readonly float TabHeaderHeight;
             public readonly float AutoSizeMinHeight;
             public readonly float AutoSizeMaxHeight;
 
+            // Text fields, steppers, close buttons and scrollbars
+            /// <summary>Gets the input field row height.</summary>
             public readonly float InputFieldHeight;
-
+            /// <summary>Gets the horizontal inset for input text.</summary>
             public readonly float InputFieldPadding;
-
+            /// <summary>Gets the width of the numeric stepper buttons.</summary>
             public readonly float StepperButtonWidth;
-
+            /// <summary>Indicates whether the title-bar close button is visible. HideTitle takes precedence.</summary>
             public readonly bool ShowCloseButton;
-
+            /// <summary>Gets the size of the square close button.</summary>
             public readonly float CloseButtonSize;
-
+            /// <summary>Gets the inset from the right edge of the title bar to the close button.</summary>
             public readonly float CloseButtonRightPad;
-
+            /// <summary>Gets the width of the vertical scrollbar created by AddScrollView.</summary>
             public readonly float ScrollbarWidth;
 
+            // Images, dropdowns, tooltips and toggle groups
+            /// <summary>Gets the default maximum image dimension when AddImage omits maxSize.</summary>
             public readonly float ImageDefaultMaxSize;
-
+            /// <summary>Gets the width of the dropdown arrow area.</summary>
             public readonly float DropdownArrowWidth;
-
+            /// <summary>Gets the width of the open dropdown panel.</summary>
             public readonly float DropdownRowHeight;
-
+            /// <summary>Gets the visible row limit for the open dropdown panel.</summary>
             public readonly int DropdownMaxVisibleRows;
-
+            /// <summary>Gets the maximum tooltip width. Longer text wraps.</summary>
             public readonly float TooltipMaxWidth;
-
+            /// <summary>Gets the tooltip text padding.</summary>
             public readonly float TooltipPadding;
-
+            /// <summary>Gets the tooltip offset below and to the right of the pointer.</summary>
             public readonly Vector2 TooltipCursorOffset;
-
+            /// <summary>Gets the row height for button-style toggle groups.</summary>
             public readonly float ToggleGroupButtonHeight;
 
+            // Title dimensions
             public readonly bool HideTitle;
             public readonly TitleAlign TitleAlignment;
             public readonly float TitlePadLeft;
@@ -64,6 +72,7 @@ namespace ScavLib.gui.ugui
             public readonly float TitlePadTop;
             public readonly float TitlePadBottom;
 
+            // Pixel offsets
             public readonly float ButtonTextInset;
             public readonly float ToggleBoxSize;
             public readonly float ToggleLabelIndent;

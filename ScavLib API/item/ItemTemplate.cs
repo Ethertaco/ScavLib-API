@@ -2,6 +2,7 @@
 
 namespace ScavLib.item
 {
+    /// <summary>Identifies the built-in item prefab used as the base for a custom item.</summary>
     public enum ItemTemplate
     {
         SimpleItem,
@@ -69,6 +70,9 @@ namespace ScavLib.item
         Plastic,
         Wood,
         ScrapCube,
+        Bread,
+        DogFood,
+        Syringe,
     }
 
     public static class ItemTemplateExtensions
@@ -81,7 +85,10 @@ namespace ScavLib.item
                 case ItemTemplate.ScrapMaterial: return "scrapmetal";
 
                 case ItemTemplate.FoodSimple: return "nutrientbar";
+                case ItemTemplate.Bread: return "bread";
+                case ItemTemplate.DogFood: return "dogfood";
                 case ItemTemplate.Bandage: return "bandage";
+                case ItemTemplate.Syringe: return "syringe";
 
                 case ItemTemplate.Tool: return "wrench";
                 case ItemTemplate.Cleaver: return "machete";

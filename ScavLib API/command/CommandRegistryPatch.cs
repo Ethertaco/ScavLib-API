@@ -11,7 +11,7 @@ namespace ScavLib.command
     /// <c>RegisterAllCommands</c> from <c>Start</c>, gated on
     /// <c>Commands.Count == 0</c>. Running our flush as a Postfix on the same
     /// method guarantees the vanilla list is already populated, so our own
-    /// <see cref="CommandRegistry.SearchExact"/>-based duplicate check sees
+    /// <see cref="ConsoleScript.SearchExact"/>-based duplicate check sees
     /// every native command.</para>
     ///
     /// <para>Why <see cref="Priority.High"/>: <c>WorldLoadedPatch</c> runs at

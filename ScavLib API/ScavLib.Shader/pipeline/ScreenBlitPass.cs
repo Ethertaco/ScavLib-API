@@ -14,7 +14,7 @@ namespace ScavLib.shader.pipeline
     /// </summary>
     /// <remarks>
     /// Built on the RTHandle blit path (<see cref="Blitter"/> plus
-    /// <see cref="RenderingUtils.ReAllocateIfNeeded"/>) rather than the older
+    /// <c>RenderingUtils.ReAllocateIfNeeded</c>) rather than the older
     /// <c>RenderTargetIdentifier</c> overloads, so it stays on URP's supported surface.
     /// </remarks>
     internal sealed class ScreenBlitPass : ScriptableRenderPass

@@ -1,6 +1,9 @@
 ﻿namespace ScavLib.item
 {
-
+    /// <summary>
+    /// Stock limb names. Use <see cref="VanillaSlotsExtensions.ToName"/> to get the exact
+    /// name accepted by <c>Body.LimbByName</c>.
+    /// </summary>
     public enum VanillaLimb
     {
         Head, UpTorso, DownTorso,
@@ -10,6 +13,10 @@
         ThighB, CrusB, FootB,
     }
 
+    /// <summary>
+    /// Stock wear slots. Use <see cref="VanillaSlotsExtensions.ToSlotId"/> to get the
+    /// ID accepted by <c>Body.GetWearableBySlotID</c>. Wearables in the same slot are mutually exclusive.
+    /// </summary>
     public enum VanillaWearSlot
     {
         Hat, Eyes, Mouth, Blindfold, Balaclava, Neck,

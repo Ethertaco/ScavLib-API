@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using ScavLib.assets;
 using UnityEngine;
 
 
@@ -14,9 +15,6 @@ namespace ScavLib.shader.core
     /// </summary>
     public static class ShaderAssetCache
     {
-        private static readonly Dictionary<string, AssetBundle> Bundles =
-            new Dictionary<string, AssetBundle>();
-
         private static readonly Dictionary<string, Shader> Shaders =
             new Dictionary<string, Shader>();
 
@@ -32,17 +30,15 @@ namespace ScavLib.shader.core
         public static Shader Load(string bundlePath, string shaderName)
         {
             string key = bundlePath + "::" + shaderName;
-            if (Shaders.TryGetValue(key, out Shader cached))
+            if (Shaders.TryGetValue(key, out Shader cached) && cached != null)
                 return cached;
 
             if (!File.Exists(bundlePath))
                 throw new FileNotFoundException($"AssetBundle file not found: '{bundlePath}'.");
 
-            AssetBundle bundle = LoadBundle(bundlePath);
-            if (bundle == null)
-                throw new InvalidOperationException(
-                    $"AssetBundle.LoadFromFile returned null for '{bundlePath}'. " +
-                    $"Was it built for a different Unity/URP version, or already loaded by another mod?");
+            string fullPath = Path.GetFullPath(bundlePath);
+            var assets = ModAssets.For("com.kanisuko.scavlib.shader", Path.GetDirectoryName(fullPath));
+            AssetBundle bundle = assets.BundleFile(Path.GetFileName(fullPath)).Load();
 
             Shader shader = null;
 
@@ -76,18 +72,5 @@ namespace ScavLib.shader.core
             return shader;
         }
 
-        private static AssetBundle LoadBundle(string bundlePath)
-        {
-            if (Bundles.TryGetValue(bundlePath, out AssetBundle cached))
-                return cached;
-
-            if (!File.Exists(bundlePath))
-                return null;
-
-            AssetBundle bundle = AssetBundle.LoadFromFile(bundlePath);
-            if (bundle != null)
-                Bundles[bundlePath] = bundle;
-            return bundle;
-        }
     }
 }

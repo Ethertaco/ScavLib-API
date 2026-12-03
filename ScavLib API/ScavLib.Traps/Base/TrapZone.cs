@@ -45,7 +45,7 @@ public abstract class TrapZone : MonoBehaviour
         fogGo.transform.localScale = Vector3.one * (radius / 8f);
     }
 
-    // ---- Body tracking ----
+    // Body tracking
 
     protected virtual void OnTriggerStay2D(Collider2D other)
     {
@@ -115,7 +115,7 @@ public abstract class TrapZone : MonoBehaviour
         _current.Clear();
     }
 
-    // ---- Overridable hooks ----
+    // Overridable hooks
 
     /// <summary>Called once per second for each body inside the zone. Server / SP only.</summary>
     protected abstract void ApplyEffect(Body body, float distanceFromCenter);
@@ -138,7 +138,7 @@ public abstract class TrapZone : MonoBehaviour
     /// </summary>
     protected virtual void OnTick() { }
 
-    // ---- Factory ----
+    // Factory
 
     /// <summary>
     /// Create a zone GameObject with common setup (Ground layer, trigger collider,

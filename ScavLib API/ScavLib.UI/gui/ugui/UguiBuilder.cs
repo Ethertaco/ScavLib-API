@@ -10,6 +10,7 @@ using UToggle = UnityEngine.UI.Toggle;
 
 namespace ScavLib.gui.ugui
 {
+    /// <summary>Builds and lays out controls in a uGUI mod window.</summary>
     public class UguiBuilder
     {
         private readonly RectTransform _content;
@@ -17,6 +18,7 @@ namespace ScavLib.gui.ugui
         private TMP_FontAsset _font;
         private readonly List<TextMeshProUGUI> _texts = new List<TextMeshProUGUI>();
         private readonly VerticalLayoutGroup _vlayout;
+        internal RectTransform Content => _content;
 
         public UguiBuilder(RectTransform content, TMP_FontAsset font, UguiTheme theme = null)
         {
@@ -117,6 +119,11 @@ namespace ScavLib.gui.ugui
             return new UguiTabView(go, rect, _font, _theme);
         }
 
+        // Text input
+        /// <summary>
+        /// Adds a single-line input with placeholder text and a callback for each text change.
+        /// onEndEdit runs on focus loss or Enter. The returned TMP_InputField can be customized.
+        /// </summary>
         public TMP_InputField AddInputField(
             string initialText = "",
             string placeholder = "",
@@ -133,6 +140,7 @@ namespace ScavLib.gui.ugui
             input.targetGraphic = bg;
             input.lineType = TMP_InputField.LineType.SingleLine;
 
+            // Text viewport
             var areaGo = MakeChild(go, "TextArea");
             var areaRect = areaGo.GetComponent<RectTransform>();
             areaRect.anchorMin = Vector2.zero;
@@ -141,6 +149,7 @@ namespace ScavLib.gui.ugui
             areaRect.offsetMax = new Vector2(-_theme.Metrics.InputFieldPadding, 0f);
             var areaMask = areaGo.AddComponent<RectMask2D>();
 
+            // placeholder
             var phGo = MakeChild(areaGo, "Placeholder");
             var phRect = phGo.GetComponent<RectTransform>();
             phRect.anchorMin = Vector2.zero;
@@ -155,6 +164,7 @@ namespace ScavLib.gui.ugui
             phTmp.raycastTarget = false;
             SetFont(phTmp);
 
+            // Editable text
             var textGo = MakeChild(areaGo, "Text");
             var textRect = textGo.GetComponent<RectTransform>();
             textRect.anchorMin = Vector2.zero;
@@ -178,6 +188,12 @@ namespace ScavLib.gui.ugui
             return input;
         }
 
+        // Numeric stepper with decrement and increment buttons
+        /// <summary>
+        /// Adds a numeric field with a step button on each side.
+        /// isInteger limits input to integers, step controls each adjustment and min/max clamp the value.
+        /// onChange receives new values. Use the returned UguiNumberField to read or set the value.
+        /// </summary>
         public UguiNumberField AddNumberField(
             float initial = 0f, float step = 1f, float min = float.MinValue, float max = float.MaxValue,
             bool isInteger = false, Action<float> onChange = null)
@@ -193,8 +209,10 @@ namespace ScavLib.gui.ugui
 
             var field = rowGo.AddComponent<UguiNumberField>();
 
+            // Decrement button
             BuildStepperButton(rowGo, "-", () => field.Step(-1));
 
+            // Stretch the middle input field across the remaining width.
             var inputGo = MakeChild(rowGo, "Input");
             var inputLe = inputGo.AddComponent<LayoutElement>();
             inputLe.flexibleWidth = 1f;
@@ -231,6 +249,7 @@ namespace ScavLib.gui.ugui
             input.textViewport = areaRect;
             input.textComponent = textTmp;
 
+            // Increment button
             BuildStepperButton(rowGo, "+", () => field.Step(1));
 
             field.Init(input, initial, step, min, max, isInteger, onChange);
@@ -433,6 +452,13 @@ namespace ScavLib.gui.ugui
             return bar;
         }
 
+        // Images
+        /// <summary>
+        /// Adds an image sized by PlayerCamera.ImageSizeDelta from its texture dimensions.
+        /// pixelSize scales each pixel. maxSize caps the longest side.
+        /// Omitting maxSize uses ImageDefaultMaxSize. Raycasts are off by default.
+        /// Returns null for a missing sprite or texture.
+        /// </summary>
         public UImage AddImage(Sprite sprite, float pixelSize = 3f, float? maxSize = null)
         {
             if (sprite == null || sprite.texture == null) return null;
@@ -440,6 +466,7 @@ namespace ScavLib.gui.ugui
             float maxS = maxSize ?? _theme.Metrics.ImageDefaultMaxSize;
             var size = PlayerCamera.ImageSizeDelta(sprite.texture, pixelSize, maxS);
 
+            // Use the image height so the content layout accounts for this row.
             var go = MakeRow("Image", size.y);
             var img = go.AddComponent<UImage>();
             img.sprite = sprite;
@@ -447,6 +474,7 @@ namespace ScavLib.gui.ugui
             img.raycastTarget = false;
             img.preserveAspect = true;
 
+            // Center the image and keep the exact dimensions returned by ImageSizeDelta.
             var inner = MakeChild(go, "Img");
             var innerRect = inner.GetComponent<RectTransform>();
             innerRect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -459,17 +487,23 @@ namespace ScavLib.gui.ugui
             innerImg.raycastTarget = false;
             innerImg.preserveAspect = true;
 
+            // The outer element reserves space so the layout group cannot stretch the image.
             img.enabled = false;
 
             return innerImg;
         }
 
+        /// <summary>Displays a sprite found by resource name. The lookup tries exact matches before substrings.</summary>
         public UImage AddImage(string spriteName, float pixelSize = 3f, float? maxSize = null)
         {
             var sprite = ResourceLookupCache.FindSpriteAny(spriteName);
             return AddImage(sprite, pixelSize, maxSize);
         }
 
+        /// <summary>
+        /// Adds a dropdown whose options appear above the window on the shared overlay.
+        /// The returned control exposes the selected index and supports programmatic selection.
+        /// </summary>
         public UguiDropdown AddDropdown(
             IList<string> options, int initialIndex = 0, Action<int> onChange = null)
         {
@@ -481,14 +515,18 @@ namespace ScavLib.gui.ugui
 
             var img = go.AddComponent<UImage>();
             UguiStyleApplier.ApplyNineSliceOrOutline(go, img, _theme.Sprites.Button, Color.black, _theme);
-
+            // Enable raycasts on the Image so EventTrigger receives pointer events.
             img.raycastTarget = true;
 
+            // EventTrigger consumes the registered pointer events before a Button on the same object can handle them.
+            // Register the pointer events on EventTrigger and drive the Image color there.
+            // This preserves hover and press feedback.
             var colors = _theme.Palette.ButtonColors;
             var normalColor = colors.normalColor;
             var highlightColor = colors.highlightedColor;
             var pressedColor = colors.pressedColor;
 
+            // Initial color
             img.color = normalColor;
 
             UguiDropdown dropdown = null;
@@ -511,9 +549,11 @@ namespace ScavLib.gui.ugui
             AddEntry(UnityEngine.EventSystems.EventTriggerType.PointerDown,
                 _ => img.color = pressedColor);
 
+            // PointerUp restores the hover color. PointerExit restores the normal color.
             AddEntry(UnityEngine.EventSystems.EventTriggerType.PointerUp,
                 _ => img.color = highlightColor);
 
+            // PointerClick invokes the action.
             AddEntry(UnityEngine.EventSystems.EventTriggerType.PointerClick,
                 _ =>
                 {
@@ -525,13 +565,14 @@ namespace ScavLib.gui.ugui
                         }
                         catch (System.Exception ex)
                         {
-
+                            // Log exceptions raised from the EventTrigger callback.
                             ScavLibPlugin.Log.LogError(
                                 "[ScavLib.Ugui.Dropdown] ToggleExpand threw: " + ex);
                         }
                     }
                 });
 
+            // Show the currently selected label on the left.
             var labelGo = MakeChild(go, "Label");
             var labelRect = labelGo.GetComponent<RectTransform>();
             labelRect.anchorMin = Vector2.zero;
@@ -549,6 +590,7 @@ namespace ScavLib.gui.ugui
             labelTmp.raycastTarget = false;
             SetFont(labelTmp);
 
+            // Show the dropdown arrow on the right.
             var arrowGo = MakeChild(go, "Arrow");
             var arrowRect = arrowGo.GetComponent<RectTransform>();
             arrowRect.anchorMin = new Vector2(1f, 0.5f);
@@ -573,6 +615,14 @@ namespace ScavLib.gui.ugui
             return dropdown;
         }
 
+
+
+
+        // Single-selection toggle group
+        /// <summary>
+        /// Adds mutually exclusive options as either rows with checkboxes or equal-width buttons.
+        /// Use the returned UguiToggleGroup to read SelectedIndex or call SetSelected.
+        /// </summary>
         public UguiToggleGroup AddToggleGroup(
             IList<string> options,
             int initialIndex = 0,
@@ -584,6 +634,7 @@ namespace ScavLib.gui.ugui
 
             var group = new UguiToggleGroup(style, _font, _theme, onChange);
 
+            // Pass the layout methods as delegates so MakeRow and MakeChild can stay private.
             Func<string, float, GameObject> makeRow = (name, h) => MakeRow(name, h);
             Func<GameObject, string, GameObject> makeChild = (parent, name) => MakeChild(parent, name);
 
@@ -606,6 +657,7 @@ namespace ScavLib.gui.ugui
             MakeRow("Space", pixels);
         }
 
+        // Scroll views with a vertical scrollbar
         public (ScrollRect scrollRect, RectTransform scrollContent) AddScrollView(float height)
         {
             var go = MakeRow("ScrollView", height);
@@ -630,6 +682,7 @@ namespace ScavLib.gui.ugui
             scrollRect.scrollSensitivity = _theme.Metrics.ScrollSensitivity;
             scrollRect.movementType = ScrollRect.MovementType.Clamped;
 
+            // Vertical scrollbar
             var sbWidth = _theme.Metrics.ScrollbarWidth;
 
             var sbGo = MakeChild(go, "Scrollbar");
@@ -674,6 +727,7 @@ namespace ScavLib.gui.ugui
             return (scrollRect, contentRect);
         }
 
+        // Layout helpers
         private GameObject MakeRow(string name, float rowHeight)
         {
             var go = new GameObject(name);

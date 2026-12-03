@@ -14,7 +14,7 @@ public static class SpriteLoader
     private static readonly Queue<string> CacheOrder = new Queue<string>();
     private const int MaxCacheSize = 128;
 
-    // ---- Basic loading ----
+    // Basic loading
 
     /// <summary>
     /// Load a PNG from disk and create a sprite from the full image (no cropping).
@@ -86,7 +86,7 @@ public static class SpriteLoader
         return sprite;
     }
 
-    // ---- Texture loading ----
+    // Texture loading
 
     /// <summary>
     /// Load a PNG into a point-filtered, non-mipmapped Texture2D.
@@ -114,7 +114,7 @@ public static class SpriteLoader
         return tex;
     }
 
-    // ---- Content analysis ----
+    // Content analysis
 
     /// <summary>
     /// Find the smallest rectangle containing all pixels with alpha ≥ threshold.
@@ -148,7 +148,7 @@ public static class SpriteLoader
         return new Rect(left, bottom, right - left + 1, top - bottom + 1);
     }
 
-    // ---- Sizing ----
+    // Sizing
 
     /// <summary>
     /// World-space size of a sprite, accounting for scale.

@@ -1,5 +1,6 @@
 namespace TrapLib.Utilities;
 
+/// <summary>Queries the active language for trap text that has an inline translation.</summary>
 public static class LocaleHelper
 {
     public static bool IsChinese()

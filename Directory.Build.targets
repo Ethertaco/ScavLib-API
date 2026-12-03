@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DocumentationFile Condition="'$(DocumentationFile)' == ''">$(OutputPath)$(AssemblyName).xml</DocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <Choose>
+    <When Condition="'$(AssemblyName)' == 'ScavLib API' Or
+                     '$(AssemblyName)' == 'ScavLib API.UI' Or
+                     '$(AssemblyName)' == 'ScavLib API.Traps' Or
+                     '$(AssemblyName)' == 'ScavLib API.Shader' Or
+                     '$(AssemblyName)' == 'ScavLib API.Audio'">
+      <PropertyGroup>
+        <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+        <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+        <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
+      </PropertyGroup>
+      <ItemGroup>
+        <Compile Include="$(MSBuildThisFileDirectory)ScavLib API\Properties\ReleaseVersion.cs" Link="Properties\ReleaseVersion.cs" />
+      </ItemGroup>
+    </When>
+  </Choose>
+
+  <Target Name="ValidateScavLibGameReferences" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(SkipScavLibGameReferenceValidation)' != 'true'">
+    <Error Condition="!Exists('$(GameManagedDir)\Assembly-CSharp.dll')"
+           Text="Assembly-CSharp.dll was not found under '$(GameManagedDir)'. Set GamePath or SCAVLIB_GAME_PATH to the game directory." />
+    <Error Condition="!Exists('$(BepInExCoreDir)\BepInEx.dll') or !Exists('$(BepInExCoreDir)\0Harmony.dll')"
+           Text="BepInEx.dll and 0Harmony.dll are required under '$(BepInExCoreDir)'." />
+  </Target>
+</Project>

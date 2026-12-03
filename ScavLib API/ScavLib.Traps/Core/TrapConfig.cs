@@ -24,7 +24,7 @@ public class TrapConfig
     /// <summary>Chinese description override. If set and the game is in Chinese, used instead of Description.</summary>
     public string DescriptionCn;
 
-    // ---- Visuals (supplied by caller) ----
+    // Visuals (supplied by caller)
 
     /// <summary>Default / idle sprite.</summary>
     public Sprite Sprite;
@@ -32,7 +32,7 @@ public class TrapConfig
     /// <summary>Local scale multiplier applied before placement.</summary>
     public float ObjectScale = 1f;
 
-    // ---- Placement (snap-to-surface) ----
+    // Placement (snap-to-surface)
 
     /// <summary>
     /// Normalised contact point on the sprite. (0.5, 0) = bottom-centre (floor trap),
@@ -50,7 +50,7 @@ public class TrapConfig
     /// </summary>
     public System.Func<Vector3, SpriteRenderer, Vector3> CustomPlacement;
 
-    // ---- Building stats ----
+    // Building stats
 
     public float Health = 400f;
 
@@ -59,7 +59,7 @@ public class TrapConfig
 
     public bool Metallic = true;
 
-    // ---- Spawning ----
+    // Spawning
 
     /// <summary>Minimum biome depth (0-based) for this trap to appear.</summary>
     public int MinBiomeDepth;
@@ -82,7 +82,7 @@ public class TrapConfig
     /// <summary>Whether DistributeEntities may start placement from inside ground blocks.</summary>
     public bool SpawnInGround;
 
-    // ---- Destruction ----
+    // Destruction
 
     /// <summary>(Hit sound ID, Destroy sound ID).</summary>
     public (string hit, string destroy) Sounds = ("scrapmetal", "containerBreak");
@@ -104,7 +104,7 @@ public class TrapConfig
 [System.Serializable]
 public class ExplosiveTrapConfig : TrapConfig
 {
-    // ---- Explosion (mandatory) ----
+    // Explosion (mandatory)
 
     /// <summary>Range passed to CreateExplosion (damage radius).</summary>
     public float ExplosionRange = 25f;
@@ -118,7 +118,7 @@ public class ExplosiveTrapConfig : TrapConfig
     /// <summary>Explosion parameters (damage, chances, velocity, sound).</summary>
     public ExplosionParams ExplosionParams;
 
-    // ---- Trigger (optional) ----
+    // Trigger (optional)
 
     /// <summary>
     /// Seconds between trigger and detonation. 0 = instant (no pressed state, no fuse sound).
@@ -139,7 +139,7 @@ public class ExplosiveTrapConfig : TrapConfig
     /// </summary>
     public System.Action<ExplosiveTrapBase> CustomTrigger;
 
-    // ---- Fuse / triggered behaviour (optional) ----
+    // Fuse / triggered behaviour (optional)
 
     /// <summary>Sound ID played when the fuse is armed. Default = "mine".</summary>
     public string FuseSound = "mine";
@@ -161,7 +161,7 @@ public class ExplosiveTrapConfig : TrapConfig
     /// <summary>Sprite shown between trigger and detonation. null = no visual change.</summary>
     public Sprite PressedSprite;
 
-    // ---- Zone (optional) ----
+    // Zone (optional)
 
     /// <summary>Lifetime of the persistent zone in seconds.</summary>
     public float ZoneDuration = 30f;
@@ -176,12 +176,12 @@ public class ExplosiveTrapConfig : TrapConfig
     /// </summary>
     public System.Func<Vector3, ExplosiveTrapConfig, GameObject> CreateZone;
 
-    // ---- Burst (optional) ----
+    // Burst (optional)
 
     /// <summary>
     /// Radius within which an extra burst effect is applied at detonation.
     /// When > 0, <see cref="ExplosiveTrapBase"/> automatically calls
-    /// <see cref="ApplyBlastDebuff"/> for each body within this radius.
+    /// <c>ExplosiveTrapBase.ApplyBlastDebuff</c> for each body within this radius.
     /// Set to 0 to disable. Runs server-only in multiplayer.
     /// </summary>
     public float BlastRadius;
@@ -193,7 +193,7 @@ public class ExplosiveTrapConfig : TrapConfig
     /// </summary>
     public System.Action<Vector3, ExplosiveTrapConfig> OnBurst;
 
-    // ---- Non-detonated destruction (optional) ----
+    // Non-detonated destruction (optional)
 
     /// <summary>
     /// Called when the trap is destroyed by damage WITHOUT detonating
@@ -202,12 +202,8 @@ public class ExplosiveTrapConfig : TrapConfig
     /// </summary>
     public System.Action<ExplosiveTrapBase, Vector3> OnDestroyedWithoutDetonation;
 
-    /// <summary>
-    /// When true, the client-side explosion fallback (particles, sound, blastmark)
-    /// is skipped even when KrokMP is installed. Use this when you know KrokMP
-    /// reliably syncs CreateExplosion for this trap type, to avoid double effects.
-    /// Default: false (client spawns local explosion visuals).
-    /// </summary>
+    /// <summary>Legacy option retained for source compatibility.</summary>
+    [System.Obsolete("Client fallback effects have been retired. Use the timed placeable trap API for replicated traps.")]
     public bool NoClientFallback;
 }
 

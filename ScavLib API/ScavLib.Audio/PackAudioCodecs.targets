@@ -1,0 +1,40 @@
+<Project>
+  <UsingTask TaskName="DeflateAudioCodecs" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Codecs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DirectoryPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(DirectoryPath);
+        foreach (var codec in Codecs)
+        {
+            var path = codec.GetMetadata("FullPath");
+            var output = Path.Combine(DirectoryPath, Path.GetFileName(path) + ".deflate");
+            using (var source = File.OpenRead(path))
+            using (var file = File.Create(output))
+            using (var compressed = new DeflateStream(file, CompressionLevel.Optimal))
+                source.CopyTo(compressed);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PackAudioCodecs" DependsOnTargets="ResolveProjectReferences"
+          Inputs="@(AudioCodec);$(MSBuildThisFileFullPath)"
+          Outputs="@(AudioCodec->'$(IntermediateOutputPath)codecs\%(Filename)%(Extension).deflate')">
+    <DeflateAudioCodecs Codecs="@(AudioCodec)" DirectoryPath="$(IntermediateOutputPath)codecs" />
+  </Target>
+
+  <Target Name="EmbedAudioCodecs" BeforeTargets="AssignTargetPaths" DependsOnTargets="PackAudioCodecs">
+    <ItemGroup>
+      <EmbeddedResource Include="@(AudioCodec->'$(IntermediateOutputPath)codecs\%(Filename)%(Extension).deflate')">
+        <LogicalName>ScavLib.Audio.Codecs.%(Filename)%(Extension).deflate</LogicalName>
+      </EmbeddedResource>
+      <FileWrites Include="@(AudioCodec->'$(IntermediateOutputPath)codecs\%(Filename)%(Extension).deflate')" />
+    </ItemGroup>
+  </Target>
+</Project>

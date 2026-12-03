@@ -10,14 +10,10 @@ namespace TrapLib;
 /// </summary>
 public abstract class ExplosiveTrapBase : TrapBase
 {
-    private const float ArmedHealthSyncDelta = 0.123f;
-
     public float timeSincePressed;
     protected bool _pressed, _detonated;
 
     private static GameObject _cachedDustBig;
-    private static GameObject _cachedExplosionParticle;
-    private static GameObject _cachedBlastmark;
     private Collider2D[] _cachedColliders;
 
     private static GameObject DustBigPrefab
@@ -30,45 +26,12 @@ public abstract class ExplosiveTrapBase : TrapBase
         }
     }
 
-    private static GameObject ExplosionParticlePrefab
-    {
-        get
-        {
-            if (_cachedExplosionParticle == null)
-                _cachedExplosionParticle = Resources.Load("Special/ExplosionParticle") as GameObject;
-            return _cachedExplosionParticle;
-        }
-    }
-
-    private static GameObject BlastmarkPrefab
-    {
-        get
-        {
-            if (_cachedBlastmark == null)
-                _cachedBlastmark = Resources.Load<GameObject>("Special/blastmark");
-            return _cachedBlastmark;
-        }
-    }
-
     protected ExplosiveTrapConfig ExpConfig => (ExplosiveTrapConfig)Config;
 
     protected override void Update()
     {
         base.Update();
-        if (Config == null) return; // prefab template
-
-        // On pure clients: if the server has detonated (health → 0), run our
-        // own local Detonate for visual feedback. This catches cases where the
-        // client's CustomTrigger logic couldn't independently detect the trigger
-        // (e.g. NuclearBomb triggered by a remote player the client can't see).
-        if (MPSync.IsClient && !_detonated && _build != null && _build.health < 0.5f)
-        {
-            Detonate();
-            return;
-        }
-
-        if (ShouldApplyRemoteArmedState())
-            Trigger();
+        if (Config == null || MPSync.IsClient) return;
 
         if (!_detonated)
             ExpConfig.CustomTrigger?.Invoke(this);
@@ -82,11 +45,11 @@ public abstract class ExplosiveTrapBase : TrapBase
         }
     }
 
-    // ---- Default collision trigger (skipped when CustomTrigger is set) ----
+    // Default collision trigger (skipped when CustomTrigger is set)
 
     protected virtual void OnCollisionEnter2D(Collision2D collision)
     {
-        if (Config == null) return;
+        if (Config == null || MPSync.IsClient) return;
         if (ExpConfig.CustomTrigger != null) return;
         if (_pressed || _detonated) return;
 
@@ -123,17 +86,12 @@ public abstract class ExplosiveTrapBase : TrapBase
     }
 
     /// <summary>
-    /// Arm the fuse. Safe to call from custom triggers.
-    /// Runs on both server and client for visual feedback (sprite, sound).
-    /// If <see cref="ExplosiveTrapConfig.FuseTime"/> is 0, detonates immediately
-    /// (visuals on both ends; damage server-only).
+    /// Arms the fuse on the world authority and resolves it immediately when its duration is zero.
     /// </summary>
     public void Trigger()
     {
-        if (_pressed || _detonated) return;
+        if (_pressed || _detonated || MPSync.IsClient) return;
         _pressed = true;
-
-        MarkArmedForClients();
 
         if (ExpConfig.FuseTime > 0f && !string.IsNullOrEmpty(ExpConfig.FuseSound))
             Sound.Play(ExpConfig.FuseSound, transform.position);
@@ -147,29 +105,10 @@ public abstract class ExplosiveTrapBase : TrapBase
             Detonate();
     }
 
-    private bool ShouldApplyRemoteArmedState()
-    {
-        // KrokMP syncs BuildingEntity.health for custom objects. The server nudges
-        // health slightly when arming the fuse so remote clients can start visuals.
-        return MPSync.IsClient && !_pressed && !_detonated && _build != null && Config != null
-            && _build.health >= 0.5f && _build.health < Config.Health - ArmedHealthSyncDelta * 0.5f;
-    }
-
-    private void MarkArmedForClients()
-    {
-        if (!MPSync.IsServerOrSP || _build == null || _build.health <= 1f) return;
-        _build.health = Mathf.Max(1f, _build.health - ArmedHealthSyncDelta);
-    }
-
-    // ---- Detonation ----
-
-    /// <summary>
-    /// Execute detonation. Zone, fog particles, and destruction run on all instances.
-    /// <see cref="WorldGeneration.CreateExplosion"/>, blast, and burst run on server only.
-    /// </summary>
+    /// <summary>Executes the trap's native game effect on the world authority.</summary>
     protected virtual void Detonate()
     {
-        if (_detonated) return;
+        if (_detonated || MPSync.IsClient) return;
         _detonated = true;
 
         Vector3 center = transform.position;
@@ -181,101 +120,23 @@ public abstract class ExplosiveTrapBase : TrapBase
         foreach (var c in _cachedColliders)
             c.enabled = false;
 
-        // Visuals — all instances
         ExpConfig.CreateZone?.Invoke(center, ExpConfig);
         SpawnFogParticles(center, ExpConfig.ExplosionRange, ExpConfig.FogColor);
 
-        if (MPSync.IsServerOrSP)
+        if (ExpConfig.ExplosionParams != null)
         {
-            if (ExpConfig.ExplosionParams != null)
-            {
-                var src = ExpConfig.ExplosionParams;
-                var ep = new ExplosionParams
-                {
-                    position = center + Vector3.up,
-                    range = ExpConfig.ExplosionRange,
-                    structuralDamage = src.structuralDamage,
-                    muscleDamage = src.muscleDamage,
-                    skinDamage = src.skinDamage,
-                    skinDamageChance = src.skinDamageChance,
-                    boneBreakChance = src.boneBreakChance,
-                    dislocationChance = src.dislocationChance,
-                    disfigureChance = src.disfigureChance,
-                    bleedChance = src.bleedChance,
-                    bleedAmount = src.bleedAmount,
-                    shrapnelChance = src.shrapnelChance,
-                    velocity = src.velocity,
-                    sound = src.sound,
-                };
-                WorldGeneration.CreateExplosion(ep);
-            }
-
-            ApplyBlast(center);
-            ExpConfig.OnBurst?.Invoke(center, ExpConfig);
-
-            _build.health = 0f;
-            Object.Destroy(gameObject);
+            WorldGeneration.CreateExplosion(TrapExplosion.Copy(ExpConfig.ExplosionParams,
+                center + Vector3.up, ExpConfig.ExplosionRange));
         }
-        else if (!ExpConfig.NoClientFallback)
-        {
-            // Client: local visual explosion + particles.
-            // KrokMP may not reliably sync CreateExplosion for custom traps, so we
-            // spawn the explosion effect directly. Damage is handled by the server.
-            // Skip if NoClientFallback is set (KrokMP handles sync for this trap).
-            if (ExpConfig.ExplosionParams != null)
-            {
-                var e = ExpConfig.ExplosionParams;
-                Sound.Play(e.sound, center, twoDimensional: false, pitchShift: false);
 
-                var explosionParticle = ExplosionParticlePrefab;
-                if (explosionParticle != null)
-                    Object.Instantiate(explosionParticle, center, Quaternion.identity);
-                else
-                    TrapLibPlugin.Log?.LogWarning($"[ExplosiveTrapBase] Failed to load resource: Special/ExplosionParticle");
+        ApplyBlast(center);
+        ExpConfig.OnBurst?.Invoke(center, ExpConfig);
 
-                var blastmark = BlastmarkPrefab;
-                if (blastmark != null)
-                {
-                    var blast = Object.Instantiate(blastmark, center, Quaternion.identity);
-                    blast.transform.eulerAngles = new Vector3(0, 0, Random.value * 360f);
-                }
-                else
-                    TrapLibPlugin.Log?.LogWarning($"[ExplosiveTrapBase] Failed to load resource: Special/blastmark");
-                
-                SpawnFogParticles(center, ExpConfig.ExplosionRange, ExpConfig.FogColor);
-            }
-            // Note: we deliberately do NOT apply ApplyBlastDebuff on the client.
-            // The server runs ApplyBlast authoritatively; applying it on the
-            // client as well would create a ~0.9s state divergence window where
-            // the server's sync packet overwrites the client's local values,
-            // causing visible health/temperature flickering if any other system
-            // modifies those body fields during that window.
-            Patches.BuildingEntityPatch.SpawnDestructionParticles(_build);
-            var dustPrefab = DustBigPrefab;
-            if (dustPrefab != null)
-                Object.Instantiate(dustPrefab, center, Quaternion.identity);
-            TrapSounds.PlayDestroy(_build);
-            if (_sr != null) _sr.enabled = false;
-            foreach (var c in GetComponentsInChildren<Collider2D>())
-                c.enabled = false;
-            // Set health to zero so TrapBase.Update and BuildingEntityPatch.Prefix
-            // can properly clean up the object, avoiding desync issues with KrokMP.
-            if (_build != null) _build.health = 0f;
-        }
-        else
-        {
-            // NoClientFallback: KrokMP handles explosion sync.
-            // Still need to clean up locally — hide sprite, play destroy sound, destroy object.
-            if (_sr != null) _sr.enabled = false;
-            Patches.BuildingEntityPatch.SpawnDestructionParticles(_build);
-            TrapSounds.PlayDestroy(_build);
-            // Set health to zero so TrapBase.Update and BuildingEntityPatch.Prefix
-            // can properly clean up the object, avoiding desync issues with KrokMP.
-            if (_build != null) _build.health = 0f;
-        }
+        _build.health = 0f;
+        Object.Destroy(gameObject);
     }
 
-    // ---- Blast (direct-hit burst zone) ----
+    // Blast (direct-hit burst zone)
 
     /// <summary>
     /// If <see cref="ExplosiveTrapConfig.BlastRadius"/> &gt; 0, iterates all bodies
@@ -302,7 +163,7 @@ public abstract class ExplosiveTrapBase : TrapBase
     /// </summary>
     protected virtual void ApplyBlastDebuff(Body body) { }
 
-    // ---- Non-detonated destruction ----
+    // Non-detonated destruction
 
     protected override void OnDestroy()
     {
@@ -314,7 +175,7 @@ public abstract class ExplosiveTrapBase : TrapBase
         base.OnDestroy();
     }
 
-    // ---- Shared visual helpers ----
+    // Shared visual helpers
 
     protected static void SpawnFogParticles(Vector3 center, float radius, Color tint)
     {

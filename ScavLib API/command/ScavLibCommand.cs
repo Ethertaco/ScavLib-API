@@ -1,6 +1,8 @@
 ﻿using System.Collections.Generic;
 using System.Text;
+using ScavLib.content;
 using ScavLib.mods;
+using ScavLib.network;
 
 namespace ScavLib.command
 {
@@ -36,6 +38,12 @@ namespace ScavLib.command
             {
                 { "status", new StatusSubCommand() },
                 { "check",  new CheckSubCommand()  },
+                { "reload", new ReloadSubCommand() },
+                { "room", new RoomSubCommand() },
+                { "watch", new WatchSubCommand() },
+                { "diagnose", new DiagnoseSubCommand() },
+                { "version", new VersionSubCommand() },
+                { "together-test", new TogetherTestSubCommand() },
             };
         }
 
@@ -46,7 +54,52 @@ namespace ScavLib.command
             ExecuteSubCommand(args, subArgIndex: 1);
         }
 
-        // --- status ---------------------------------------------------------------
+        private sealed class RoomSubCommand : BaseCommand
+        {
+            public override string Name => "room";
+            public override string Description => "Show Together mod requirements and peer verification.";
+
+            public override void Execute(string[] args)
+            {
+                var reports = RoomModCompatibility.GetReports();
+                if (reports.Count == 0) LogLine("There are no Together peer reports yet.");
+                foreach (var report in reports) LogLine(report.ToString());
+            }
+        }
+
+        private sealed class ReloadSubCommand : BaseCommand
+        {
+            public override string Name => "reload";
+            public override string Description => "Reload a registered development file or content DLL.";
+
+            public override void Execute(string[] args)
+            {
+                if (args.Length < 3 || args.Length > 4)
+                {
+                    LogLine("Usage: scavlib reload <mod> [source]");
+                    return;
+                }
+                string name = args.Length == 4 ? args[3] : "content";
+                if (string.Equals(name, "awake", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    LogLine(HotReload.TryReplayAwake(args[2], out var replayError) ? $"Replayed Awake for '{args[2]}'." : replayError);
+                    return;
+                }
+                var source = HotReload.Find(args[2], name);
+                if (source == null && args.Length == 3) source = HotReload.Find(args[2], "assembly");
+                if (source == null)
+                {
+                    LogLine($"No reload source '{name}' is registered by '{args[2]}'.");
+                    return;
+                }
+                if (source.TryReload(out var error))
+                    LogLine($"Reloaded '{source.Owner}/{source.Name}' (revision {source.Revision}).");
+                else
+                    LogLine($"Could not reload '{source.Owner}/{source.Name}' ({source.FilePath}): {error}");
+            }
+        }
+
+        // status
 
         /// <summary>
         /// Prints version, authors, and the list of mods registered with
@@ -95,15 +148,13 @@ namespace ScavLib.command
             }
         }
 
-        // --- check ----------------------------------------------------------------
+        // check
 
         /// <summary>
         /// Diagnostic dump used to attach to bug reports. Three sections:
         /// <list type="number">
-        ///   <item><description>Harmony patch status from
-        ///   <c>ScavLibPlugin.PatchStatus</c> / <c>PatchErrors</c>. Reflects
-        ///   patch <i>registration</i>, not whether the patched code path has
-        ///   actually run.</description></item>
+        ///   <item><description>Patch and initialization status from
+        ///   <c>ScavLibPlugin.PatchStatus</c> / <c>PatchErrors</c>. Each entry corresponds to a single reported startup step.</description></item>
         ///   <item><description>Commands ScavLib injected via
         ///   <see cref="CommandRegistry.GetAllRegistered"/> with their owners.</description></item>
         ///   <item><description>KeyBinds registered via ScavLib, with the
@@ -123,11 +174,12 @@ namespace ScavLib.command
             public override void Execute(string[] args)
             {
                 LogLine($"ScavLib Check (v{ScavLibPlugin.Version})");
+                LogLine($"  Content backend: {compat.ccl.CclContentBackend.Description}");
 
-                LogLine("  Harmony Patches:");
+                LogLine("  Patches and initialization:");
                 if (ScavLibPlugin.PatchStatus.Count == 0)
                 {
-                    LogLine("    (no patches recorded — startup may have failed)");
+                    LogLine("    (no startup steps recorded)");
                 }
                 else
                 {
@@ -143,7 +195,7 @@ namespace ScavLib.command
                         LogLine($"    {tag} {kv.Key}{suffix}");
                     }
                 }
-                LogLine("    (status reflects patch registration, not runtime activity.)");
+                LogLine("    (OK refers to the reported step. Scene-dependent steps appear when they run.)");
 
                 var commands = CommandRegistry.GetAllRegistered();
                 LogLine($"  Commands (via ScavLib): {commands.Count}");

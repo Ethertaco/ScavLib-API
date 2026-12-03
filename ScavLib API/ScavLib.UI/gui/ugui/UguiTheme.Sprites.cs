@@ -1,8 +1,9 @@
 ﻿namespace ScavLib.gui.ugui
 {
+    // Sprite assets used by window controls.
     public sealed partial class UguiTheme
     {
-
+        // Nine-slice sprite resources
         public sealed class SpriteHints
         {
             public readonly string[] Panel;

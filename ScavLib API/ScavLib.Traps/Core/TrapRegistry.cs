@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using ScavLib.world;
+using TrapLib.Utilities;
 using UnityEngine;
 
 namespace TrapLib;
 
+/// <summary>Registers custom trap prefabs and places their instances in the game world.</summary>
 public static class TrapRegistry
 {
     /// <summary>All registered traps, keyed by their TrapConfig.Id.</summary>
@@ -28,6 +31,99 @@ public static class TrapRegistry
 
         Entries[config.Id] = (config, typeof(T));
         TrapLibPlugin.Log?.LogInfo($"Registered trap: {config.Id} ({typeof(T).Name})");
+    }
+
+    /// <summary>Registers a floor-mounted contact trap that uses SLA for placement, state, and synchronization.</summary>
+    /// <remarks>Uses the existing contact callback, sprites, sensor dimensions, and cooldown from the configuration.</remarks>
+    public static bool RegisterPlaceableContact(string owner, ContactTrapConfig config,
+        out PlaceableObjectDefinition definition, out string error)
+    {
+        var builder = CreatePlaceableContact(owner, config);
+        bool registered = builder.Register(out definition);
+        error = builder.RegistrationResult.Error;
+        return registered;
+    }
+
+    /// <summary>Prepares a contact trap builder for ContentPreflight and later registration.</summary>
+    public static PlaceableObjectBuilder CreatePlaceableContact(string owner, ContactTrapConfig config)
+    {
+        if (config == null) throw new ArgumentNullException(nameof(config));
+        var effect = config.OnContact;
+        Func<Limb, bool> contact = effect == null ? null : limb => effect(limb, config);
+        return PlaceableObjectBuilder.CreateContactTrap(config.Id, owner)
+            .Display(config.FullName, config.Sprite)
+            .ContactArea(config.ColliderSize)
+            .ConfigureContact(contact, config.Cooldown, config.ContactSprite);
+    }
+
+    /// <summary>Prepares a timed trap for preflight, placement, save data and Together replication.</summary>
+    public static PlaceableObjectBuilder CreatePlaceableTimed(string owner, TimedTrapConfig config)
+    {
+        if (config == null) throw new ArgumentNullException(nameof(config));
+        return PlaceableObjectBuilder.Create(config.Id, owner)
+            .Display(config.Name, config.Sprite)
+            .OnSurfaces(config.Surfaces)
+            .ContactArea(config.ContactArea)
+            .ConfigureTrap(new PlaceableTrap(config.Triggers, config.DelaySeconds, config.Rearm,
+                config.RecoverySeconds, config.DisarmOnUse, config.UsePrompt, config.UseReach, config.ArmedSprite,
+                config.RecoverySprite, config.ContactFilter, config.OnArmed, config.OnElapsed, config.OnDisarmed));
+    }
+
+    public static bool RegisterPlaceableTimed(string owner, TimedTrapConfig config,
+        out PlaceableObjectDefinition definition, out string error)
+    {
+        var builder = CreatePlaceableTimed(owner, config);
+        bool registered = builder.Register(out definition);
+        error = builder.RegistrationResult.Error;
+        return registered;
+    }
+
+    /// <summary>Adapts the legacy display, durability, fuse and native game effect to a persisted placeable trap.</summary>
+    /// <remarks>Use the returned builder to customize mounting or collision. Use TimedTrapConfig for custom placeable callbacks.</remarks>
+    public static PlaceableObjectBuilder CreatePlaceableExplosive(string owner, ExplosiveTrapConfig config,
+        PlaceableTrapTrigger triggers = PlaceableTrapTrigger.Contact)
+    {
+        if (config == null) throw new ArgumentNullException(nameof(config));
+        if (config.ExplosionParams != null &&
+            (!PlaceableRuntime.IsFinite(config.ExplosionRange) || config.ExplosionRange <= 0f))
+            throw new ArgumentOutOfRangeException(nameof(config), "ExplosionRange must be finite and positive.");
+
+        var effect = config.ExplosionParams == null ? null :
+            TrapExplosion.Copy(config.ExplosionParams, default, config.ExplosionRange);
+        var burst = config.OnBurst;
+        var sound = config.FuseSound;
+        return CreatePlaceableTimed(owner, new TimedTrapConfig
+        {
+            Id = config.Id,
+            Name = config.FullName,
+            Sprite = config.Sprite,
+            ArmedSprite = config.PressedSprite,
+            Triggers = triggers,
+            DelaySeconds = config.FuseTime,
+            ContactArea = config.ColliderSize,
+            OnArmed = string.IsNullOrEmpty(sound) || config.FuseTime == 0f ? null :
+                (instance, _) => Sound.Play(sound, instance.transform.position),
+            OnElapsed = effect == null && burst == null ? null : instance =>
+            {
+                Vector3 center = instance.transform.position;
+                if (effect != null)
+                {
+                    var collider = instance.GetComponent<BoxCollider2D>();
+                    if (collider != null) collider.enabled = false;
+                    WorldGeneration.CreateExplosion(TrapExplosion.Copy(effect, center + (Vector3)instance.SurfaceNormal, effect.range));
+                }
+                burst?.Invoke(center, config);
+            }
+        }).WithDurability(config.Health);
+    }
+
+    public static bool RegisterPlaceableExplosive(string owner, ExplosiveTrapConfig config,
+        out PlaceableObjectDefinition definition, out string error, PlaceableTrapTrigger triggers = PlaceableTrapTrigger.Contact)
+    {
+        var builder = CreatePlaceableExplosive(owner, config, triggers);
+        bool registered = builder.Register(out definition);
+        error = builder.RegistrationResult.Error;
+        return registered;
     }
 
     /// <summary>

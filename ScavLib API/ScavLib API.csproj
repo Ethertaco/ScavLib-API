@@ -10,7 +10,7 @@
     <RootNamespace>ScavLib</RootNamespace>
     <AssemblyName>ScavLib API</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-    <LangVersion>latest</LangVersion>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
@@ -18,7 +18,6 @@
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -26,33 +25,14 @@
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
 
-  <ItemDefinitionGroup>
-    <Reference>
-      <Private>False</Private>
-    </Reference>
-  </ItemDefinitionGroup>
-
   <ItemGroup>
-    <Reference Include="0Harmony">
-      <HintPath>$(GamePath)\BepInEx\core\0Harmony.dll</HintPath>
-    </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\Assembly-CSharp.dll</HintPath>
-    </Reference>
-    <Reference Include="BepInEx">
-      <HintPath>$(GamePath)\BepInEx\core\BepInEx.dll</HintPath>
-    </Reference>
-    <Reference Include="KrokoshaCasualtiesMP">
-      <HintPath>libs\KrokoshaCasualtiesMP.dll</HintPath>
-    </Reference>
     <Reference Include="Newtonsoft.Json">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\Newtonsoft.Json.dll</HintPath>
+      <HintPath>$(GameManagedDir)\Newtonsoft.Json.dll</HintPath>
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
@@ -60,67 +40,156 @@
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Data" />
-    <Reference Include="System.Net.Http" />
     <Reference Include="System.Xml" />
     <Reference Include="Unity.TextMeshPro">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\Unity.TextMeshPro.dll</HintPath>
-    </Reference>
-    <Reference Include="UnityEngine">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.dll</HintPath>
-    </Reference>
-    <Reference Include="UnityEngine.CoreModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\Unity.TextMeshPro.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime">
+      <HintPath>$(GameManagedDir)\Unity.RenderPipelines.Universal.Runtime.dll</HintPath>
+      <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.AudioModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.AnimationModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.AssetBundleModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.AssetBundleModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.ScreenCaptureModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.ScreenCaptureModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.ParticleSystemModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.TilemapModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.TilemapModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.GridModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.GridModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.Physics2DModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.Physics2DModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.Physics2DModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.UI.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.UIModule">
-      <HintPath>$(GamePath)\CasualtiesUnknown_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <HintPath>$(GameManagedDir)\UnityEngine.UIModule.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="assets\AssetCache.cs" />
+    <Compile Include="assets\AiffAudio.cs" />
+    <Compile Include="assets\AudioImporter.cs" />
+    <Compile Include="assets\ICompressedAudioReader.cs" />
+    <Compile Include="assets\WaveAudio.cs" />
+    <Compile Include="assets\AsepriteAssets.cs" />
+    <Compile Include="assets\AsepriteDocument.cs" />
+    <Compile Include="assets\AsepriteRendering.cs" />
+    <Compile Include="assets\BodyAnimationPack.cs" />
+    <Compile Include="assets\BodyAnimationPlayback.cs" />
+    <Compile Include="compat\casmp\TogetherBodyAnimations.cs" />
+    <Compile Include="assets\ModAssets.cs" />
+    <Compile Include="assets\SpriteAnimation.cs" />
+    <Compile Include="assets\SpriteAnimationPlayer.cs" />
+    <Compile Include="assets\SpriteAnimationEffects.cs" />
+    <Compile Include="assets\WorldAudio.cs" />
+    <Compile Include="compat\casmp\TogetherWorldAudio.cs" />
+    <Compile Include="compat\casmp\TogetherMinigames.cs" />
+    <Compile Include="compat\casmp\TogetherSpriteEffects.cs" />
     <Compile Include="bootstrap\IScavLibModule.cs" />
+    <Compile Include="bootstrap\DevelopmentHost.cs" />
     <Compile Include="bootstrap\ScavLibModuleContext.cs" />
     <Compile Include="bootstrap\ScavLibModuleHost.cs" />
+    <Compile Include="content\ContentRegistrationResult.cs" />
+    <Compile Include="content\ContentBatch.cs" />
+    <Compile Include="content\ContentPreflight.cs" />
+    <Compile Include="content\ContentPreflightCatalog.cs" />
+    <Compile Include="content\ContentPreflightDefinition.cs" />
+    <Compile Include="content\ContentPreflightReport.cs" />
+    <Compile Include="content\ContentTuning.cs" />
+    <Compile Include="content\HotReload.cs" />
+    <Compile Include="content\HotReloadAssembly.cs" />
+    <Compile Include="content\ContentReloadBatch.cs" />
+    <Compile Include="content\ContentReloadTransaction.cs" />
+    <Compile Include="minigame\MinigameBuilder.cs" />
+    <Compile Include="minigame\MinigameProgress.cs" />
+    <Compile Include="minigame\MinigameSession.cs" />
+    <Compile Include="minigame\MinigameTimer.cs" />
+    <Compile Include="minigame\Minigames.cs" />
     <Compile Include="command\BaseCommand.cs" />
     <Compile Include="command\CommandRegistry.cs" />
     <Compile Include="command\CommandRegistryPatch.cs" />
     <Compile Include="command\ScavLibCommand.cs" />
-    <Compile Include="compat\krokmp\KrokMpBridge.cs" />
-    <Compile Include="compat\krokmp\KrokMpConSpawnPatch.cs" />
-    <Compile Include="compat\krokmp\KrokMpGoSyncPatch.cs" />
-    <Compile Include="compat\krokmp\KrokMpSavePath.cs" />
-    <Compile Include="compat\krokmp\KrokMpValidationPatch.cs" />
+    <Compile Include="compat\ccl\CclContentBackend.cs" />
+    <Compile Include="compat\ccl\CclLegacyFrames.cs" />
+    <Compile Include="compat\ccl\CclContentReadyPatch.cs" />
+    <Compile Include="compat\ccl\CclItemSpawnPatch.cs" />
+    <Compile Include="compat\ccl\CclNativeItemTemplatePatch.cs" />
+    <Compile Include="compat\ccl\CclRecipeResultPatch.cs" />
+    <Compile Include="compat\casmp\TogetherSession.cs" />
+    <Compile Include="compat\casmp\TogetherRoomSync.cs" />
+    <Compile Include="compat\casmp\TogetherMessages.cs" />
+    <Compile Include="compat\casmp\NativeTogetherMessages.cs" />
+    <Compile Include="compat\casmp\NativeTogetherContent.cs" />
+    <Compile Include="compat\casmp\TogetherWorldSave.cs" />
+    <Compile Include="compat\casmp\CclNetworkSnapshotPatch.cs" />
+    <Compile Include="compat\casmp\TogetherBatterySync.cs" />
+    <Compile Include="compat\casmp\TogetherRecipeVariants.cs" />
+    <Compile Include="compat\casmp\TogetherCraftEvents.cs" />
+    <Compile Include="compat\casmp\TogetherStatusSync.cs" />
+    <Compile Include="compat\casmp\TogetherPlaceables.cs" />
+    <Compile Include="compat\casmp\TogetherTiles.cs" />
+    <Compile Include="compat\casmp\TogetherWorldLiquids.cs" />
+    <Compile Include="compat\casmp\TogetherTraderStock.cs" />
+    <Compile Include="item\patches\BatteryUnloadPatch.cs" />
+    <Compile Include="item\patches\NativeFlashlightPatch.cs" />
     <Compile Include="compat\RivalFrameworkDetector.cs" />
     <Compile Include="config\ConfigManager.cs" />
+    <Compile Include="config\ModSettings.cs" />
+    <Compile Include="config\ModSettingsDiscovery.cs" />
+    <Compile Include="config\RoomSettings.cs" />
+    <Compile Include="config\ModRunSettings.cs" />
+    <Compile Include="config\RunSettingsMenuPatch.cs" />
+    <Compile Include="config\ModSettingsMenuPatch.cs" />
     <Compile Include="event\BusEvent.cs" />
     <Compile Include="event\EventBus.cs" />
+    <Compile Include="event\events\GameplayEvents.cs" />
+    <Compile Include="event\patches\BodyActionPatches.cs" />
+    <Compile Include="event\patches\CraftEventPatches.cs" />
+    <Compile Include="event\patches\ItemActionPatches.cs" />
+    <Compile Include="event\patches\ItemPointerEvents.cs" />
     <Compile Include="event\events\ItemDroppedEvent.cs" />
     <Compile Include="event\events\ItemPickedUpEvent.cs" />
     <Compile Include="event\events\LayerLoadedEvent.cs" />
+    <Compile Include="event\events\RunStartedEvent.cs" />
     <Compile Include="event\events\WorldDestroyedEvent.cs" />
     <Compile Include="event\events\WorldLoadedEvent.cs" />
     <Compile Include="event\events\WorldUnloadingEvent.cs" />
-    <Compile Include="event\patches\ItemDropPatch.cs" />
-    <Compile Include="event\patches\ItemPickupPatch.cs" />
+    <Compile Include="event\patches\InventoryActionPatches.cs" />
     <Compile Include="event\patches\LayerLoadedPatch.cs" />
+    <Compile Include="event\patches\RunStartedPatch.cs" />
     <Compile Include="event\patches\WorldDestroyedPatch.cs" />
     <Compile Include="event\patches\WorldLoadedPatch.cs" />
     <Compile Include="event\patches\WorldUnloadingPatch.cs" />
     <Compile Include="event\SubscribeAttribute.cs" />
     <Compile Include="i18n\LocaleManager.cs" />
+    <Compile Include="i18n\CharacterDialogue.cs" />
+    <Compile Include="i18n\GameDialogue.cs" />
     <Compile Include="i18n\LocalePatches.cs" />
     <Compile Include="i18n\I18nTemplateGenerator.cs" />
     <Compile Include="input\KeyBindBuilder.cs" />
@@ -129,6 +198,7 @@
     <Compile Include="input\KeyBindHost.cs" />
     <Compile Include="input\KeyBindPressedEvent.cs" />
     <Compile Include="input\KeyBindRegistry.cs" />
+    <Compile Include="input\KeyIconSprites.cs" />
     <Compile Include="input\KeyBindReleasedEvent.cs" />
     <Compile Include="input\ModKeybindStore.cs" />
     <Compile Include="input\patches\SettingsDefaultsPatch.cs" />
@@ -136,18 +206,37 @@
     <Compile Include="input\patches\SettingsMenuTabPatch.cs" />
     <Compile Include="input\ScavLibPaths.cs" />
     <Compile Include="item\CustomItem.cs" />
+    <Compile Include="item\NativeItemArt.cs" />
+    <Compile Include="item\ItemVisualSave.cs" />
+    <Compile Include="item\ItemVisuals.cs" />
+    <Compile Include="item\BandageRecovery.cs" />
+    <Compile Include="item\AdvancedItemOptions.cs" />
+    <Compile Include="item\AdvancedItemSettings.cs" />
+    <Compile Include="item\patches\AdvancedItemPatches.cs" />
+    <Compile Include="item\patches\NativeItemArtPatches.cs" />
     <Compile Include="item\CustomItemBuilder.cs" />
+    <Compile Include="item\ItemAdjustmentBuilder.cs" />
+    <Compile Include="item\ItemAdjustments.cs" />
     <Compile Include="item\CustomItemRegistry.cs" />
     <Compile Include="item\CustomItemTag.cs" />
     <Compile Include="item\patches\ConsoleSpawnAutofillPatch.cs" />
     <Compile Include="item\patches\ItemSetupItemsPatch.cs" />
+    <Compile Include="item\ItemContainerSettings.cs" />
+    <Compile Include="item\ItemRegistrationStatus.cs" />
     <Compile Include="item\ItemTemplate.cs" />
     <Compile Include="item\patches\TraderUiSpritePatch.cs" />
+    <Compile Include="item\patches\ItemEconomyPatches.cs" />
+    <Compile Include="item\ItemDistributionBuilder.cs" />
+    <Compile Include="item\ItemEconomy.cs" />
+    <Compile Include="item\TraderStockPoolBuilder.cs" />
+    <Compile Include="item\patches\MetamorphicDrops.cs" />
     <Compile Include="item\patches\UtilsCreatePatch.cs" />
     <Compile Include="item\PrefabTemplateCache.cs" />
     <Compile Include="item\VanillaSlots.cs" />
     <Compile Include="liquid\CustomLiquidBuilder.cs" />
     <Compile Include="liquid\CustomLiquidRegistry.cs" />
+    <Compile Include="liquid\LiquidUseProfile.cs" />
+    <Compile Include="liquid\ContainerLiquidPatches.cs" />
     <Compile Include="mods\IModLifecycle.cs" />
     <Compile Include="mods\ModInfo.cs" />
     <Compile Include="mods\ModLifecycleBase.cs" />
@@ -158,14 +247,74 @@
     <Compile Include="recipe\CustomRecipeRegistry.cs" />
     <Compile Include="recipe\patches\RecipeResultSpritePatch.cs" />
     <Compile Include="recipe\patches\RecipesSetUpRecipesPatch.cs" />
+    <Compile Include="recipe\RecipeEdits.cs" />
     <Compile Include="recipe\RecipeBuilder.cs" />
-    <Compile Include="save\ICustomItemSaveable.cs" />
-    <Compile Include="save\MissingItemTag.cs" />
-    <Compile Include="save\patches\SaveGamePatch.cs" />
-    <Compile Include="save\patches\TryLoadGamePatch.cs" />
-    <Compile Include="save\SaveCompanionFile.cs" />
-    <Compile Include="save\SaveDataSchema.cs" />
+    <Compile Include="recipe\CraftingTabs.cs" />
+    <Compile Include="recipe\VanillaRecipeEdits.cs" />
+    <Compile Include="recipe\patches\NativeCraftingPatches.cs" />
+    <Compile Include="recipe\CraftingQualityBuilder.cs" />
+    <Compile Include="save\ItemSaveData.cs" />
+    <Compile Include="save\ModSave.cs" />
+    <Compile Include="ModData.cs" />
+    <Compile Include="network\ModNetwork.cs" />
+    <Compile Include="network\ModRelay.cs" />
+    <Compile Include="network\ModPlayers.cs" />
+    <Compile Include="network\ModBodyChange.cs" />
+    <Compile Include="item\ItemUseEffect.cs" />
+    <Compile Include="network\ModSnapshotControls.cs" />
+    <Compile Include="network\RoomContent.cs" />
+    <Compile Include="network\RoomDefinition.cs" />
+    <Compile Include="network\RoomDefinition.Items.cs" />
+    <Compile Include="network\RoomDefinition.ItemProfiles.cs" />
+    <Compile Include="network\RoomDefinition.NativeArt.cs" />
+    <Compile Include="network\RoomMoodlePresentation.cs" />
+    <Compile Include="network\RoomDefinition.World.cs" />
+    <Compile Include="network\RoomModCompatibility.cs" />
+    <Compile Include="item\patches\RoomItemPatches.cs" />
+    <Compile Include="save\ItemSaveSection.cs" />
+    <Compile Include="save\patches\NativeItemSavePatch.cs" />
+    <Compile Include="save\patches\NativeItemLoadPatch.cs" />
+    <Compile Include="save\patches\NativeGlobalSavePatch.cs" />
+    <Compile Include="development\DebugStartup.cs" />
+    <Compile Include="development\TogetherTestLauncher.cs" />
+    <Compile Include="development\RuntimeWatches.cs" />
+    <Compile Include="development\DiagnosticReports.cs" />
+    <Compile Include="development\ModVersions.cs" />
+    <Compile Include="command\DevelopmentCommands.cs" />
     <Compile Include="ScavLibPlugin.cs" />
+    <Compile Include="status\StatusBuilder.cs" />
+    <Compile Include="status\StatusEffect.cs" />
+    <Compile Include="status\StatusMoodlePatch.cs" />
+    <Compile Include="status\MoodleNotices.cs" />
+    <Compile Include="status\StatusPresentation.cs" />
+    <Compile Include="status\WoundIcons.cs" />
+    <Compile Include="status\StatusRuntime.cs" />
+    <Compile Include="status\BodyStatModifiers.cs" />
+    <Compile Include="status\BodyStatPatches.cs" />
+    <Compile Include="world\PlaceableObjectBuilder.cs" />
+    <Compile Include="world\PlaceableObjectBuilder.Building.cs" />
+    <Compile Include="world\PlaceableNativeDamage.cs" />
+    <Compile Include="world\PlacedWorldObject.cs" />
+    <Compile Include="world\PlacedWorldObject.Building.cs" />
+    <Compile Include="world\PlacedWorldObject.Trap.cs" />
+    <Compile Include="world\PlaceableTrap.cs" />
+    <Compile Include="world\PlaceableRuntime.cs" />
+    <Compile Include="world\WorldBuildings.cs" />
+    <Compile Include="world\BuildingGenerationRuntime.cs" />
+    <Compile Include="world\PlaceableToggleInputPatch.cs" />
+    <Compile Include="world\WorldTileBuilder.cs" />
+    <Compile Include="world\WorldLiquidBuilder.cs" />
+    <Compile Include="world\NativeFluidRuntime.cs" />
+    <Compile Include="world\WorldLiquidRuntime.cs" />
+    <Compile Include="world\WorldLiquidPatch.cs" />
+    <Compile Include="world\WorldStructureBuilder.cs" />
+    <Compile Include="world\WorldStructureJson.cs" />
+    <Compile Include="world\StructurePose.cs" />
+    <Compile Include="world\StructureRuntime.cs" />
+    <Compile Include="world\TileRuntime.cs" />
+    <Compile Include="world\TileRuntime.Background.cs" />
+    <Compile Include="world\TileRuntime.Generation.cs" />
+    <Compile Include="world\TileWorldPatch.cs" />
     <Compile Include="util\GameUtil.cs" />
     <Compile Include="util\ItemUtil.cs" />
     <Compile Include="util\LimbUtil.cs" />
@@ -182,6 +331,12 @@
     <Compile Include="util\PlayerUtil.Vitals.cs" />
     <Compile Include="util\SkillUtil.cs" />
   </ItemGroup>
-  <ItemGroup />
+  <Target Name="AddGameDevelopmentReferences" AfterTargets="FindReferenceAssembliesForReferences">
+    <!-- Use Unity's assembly versions rather than the desktop framework contracts. -->
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'System.Net.Http' or '%(Filename)' == 'System.IO.Compression'" />
+      <ReferencePathWithRefAssemblies Include="$(GameManagedDir)\System.Net.Http.dll;$(GameManagedDir)\System.IO.Compression.dll" />
+    </ItemGroup>
+  </Target>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

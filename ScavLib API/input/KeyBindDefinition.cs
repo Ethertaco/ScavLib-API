@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace ScavLib.input
 {
+    /// <summary>Describes a mod keybind, its default inputs, and its callbacks.</summary>
     public sealed class KeyBindDefinition
     {
         public string OwnerModName { get; }
@@ -14,14 +15,19 @@ namespace ScavLib.input
         public IReadOnlyDictionary<string, string> DisplayNames { get; }
         public IReadOnlyDictionary<string, string> Descriptions { get; }
 
+        // Stores multiple callbacks for the same binding.
         private readonly List<Action> _handlers = new List<Action>();
         public IReadOnlyList<Action> Handlers => _handlers;
 
+        /// <summary>
+        /// For existing callers, returns a combined delegate or null when no handlers exist.
+        /// Invokes callbacks in registration order and isolates each callback's exceptions.
+        /// </summary>
         public Action OnPressed => _handlers.Count == 0 ? null : (Action)InvokeAll;
 
         private void InvokeAll()
         {
-
+            // Iterate a snapshot because handlers may modify registrations.
             Action[] snapshot = _handlers.ToArray();
             for (int i = 0; i < snapshot.Length; i++)
             {

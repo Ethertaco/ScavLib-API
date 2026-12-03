@@ -3,7 +3,11 @@ using UnityEngine;
 
 namespace ScavLib.item
 {
-
+    /// <summary>
+    /// Caches Resources.Load lookups for clone templates so the spawn
+    /// hot-path doesn't hit Resources every time. Entries are validated against
+    /// null (a destroyed/unloaded asset) before reuse.
+    /// </summary>
     internal static class PrefabTemplateCache
     {
         private static readonly Dictionary<string, Object> _cache

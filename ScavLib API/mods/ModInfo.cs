@@ -2,6 +2,7 @@
 
 namespace ScavLib.mods
 {
+    /// <summary>Identifies a registered mod and declares its dependencies.</summary>
     public class ModInfo
     {
         public string Name { get; }
@@ -10,6 +11,9 @@ namespace ScavLib.mods
         public string Author { get; }
         public VersionedDependency[] VersionedDependencies { get; }
 
+        /// <summary>
+        /// Backwards-compatible shim: returns dependency names as plain strings.
+        /// </summary>
         public string[] Dependencies
         {
             get
@@ -24,16 +28,21 @@ namespace ScavLib.mods
             }
         }
 
+        // Constructors (most-specific last, all chain downward)
+
+        /// <summary>No dependencies.</summary>
         public ModInfo(string name, string version, string description, string author = "Unknown")
             : this(name, version, description, author, Array.Empty<VersionedDependency>())
         {
         }
 
+        /// <summary>Legacy string-array dependencies (0.4.x compat).</summary>
         public ModInfo(string name, string version, string description, string author, string[] dependencies)
             : this(name, version, description, author, ToVersioned(dependencies))
         {
         }
 
+        /// <summary>Full constructor with versioned dependencies.</summary>
         public ModInfo(string name, string version, string description, string author, VersionedDependency[] dependencies)
         {
             Name = name;
@@ -42,6 +51,8 @@ namespace ScavLib.mods
             Author = author ?? "Unknown";
             VersionedDependencies = dependencies ?? Array.Empty<VersionedDependency>();
         }
+
+        // Helpers
 
         private static VersionedDependency[] ToVersioned(string[] names)
         {

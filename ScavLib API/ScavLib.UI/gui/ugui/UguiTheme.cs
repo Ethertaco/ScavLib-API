@@ -3,7 +3,16 @@ using UnityEngine.UI;
 
 namespace ScavLib.gui.ugui
 {
-
+    /// <summary>
+    /// Defines immutable visual and layout settings for uGUI. Use With methods to derive a theme from Default.
+    /// Partial files group settings by responsibility.
+    /// UguiTheme.cs defines the theme and its default values.
+    /// UguiTheme.Sprites.cs defines SpriteHints.
+    /// UguiTheme.Palette.cs defines PaletteData.
+    /// UguiTheme.Typography.cs defines TypographyData and TitleAlign.
+    /// UguiTheme.Metrics.cs defines MetricsData.
+    /// UguiTheme.With.cs defines theme overrides and FallbackData.
+    /// </summary>
     public sealed partial class UguiTheme
     {
         public readonly SpriteHints Sprites;
@@ -26,6 +35,7 @@ namespace ScavLib.gui.ugui
             Fallback = fallback;
         }
 
+        // Default theme
         private static UguiTheme _default;
         public static UguiTheme Default => _default ?? (_default = BuildDefault());
 
@@ -61,7 +71,7 @@ namespace ScavLib.gui.ugui
                 inputFieldBg: new Color(0f, 0f, 0f, 0.35f),
                 inputPlaceholder: new Color(1f, 1f, 1f, 0.4f),
                 closeButtonTint: Color.white,
-
+                // Dropdown colors
                 dropdownArrowTint: Color.white,
                 tooltipBg: new Color(0f, 0f, 0f, 0.85f),
                 toggleSelectedTint: new Color(0.55f, 0.55f, 0.55f, 1f));
@@ -91,16 +101,16 @@ namespace ScavLib.gui.ugui
                 contentPadMax: new Vector2(-10f, -32f),
                 titleTextInset: 8f,
                 windowDefaultSize: new Vector2(400f, 300f),
-
+                // Horizontal row controls
                 smallButtonHeight: 22f,
                 smallButtonPadding: 8f,
                 smallButtonMinWidth: 24f,
                 horizontalSpacing: 5f,
-
+                // Tab controls
                 tabHeaderHeight: 24f,
                 autoSizeMinHeight: 80f,
                 autoSizeMaxHeight: 720f,
-
+                // Text inputs and window controls
                 inputFieldHeight: 26f,
                 inputFieldPadding: 6f,
                 stepperButtonWidth: 26f,
@@ -108,7 +118,7 @@ namespace ScavLib.gui.ugui
                 closeButtonSize: 20f,
                 closeButtonRightPad: 6f,
                 scrollbarWidth: 10f,
-
+                // Image and overlay controls
                 imageDefaultMaxSize: 64f,
                 dropdownArrowWidth: 18f,
                 dropdownRowHeight: 24f,
@@ -117,7 +127,7 @@ namespace ScavLib.gui.ugui
                 tooltipPadding: 8f,
                 tooltipCursorOffset: new Vector2(16f, -16f),
                 toggleGroupButtonHeight: 26f,
-
+                // Title settings
                 hideTitle: false,
                 titleAlignment: TitleAlign.Left,
                 titlePadLeft: 8f,

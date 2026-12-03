@@ -1,11 +1,9 @@
 using System;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using HarmonyLib;
 using ScavLib.bootstrap;
 using ScavLib.mods;
-using TrapLib.MP;
 using TrapLib.Patches;
 
 namespace TrapLib;
@@ -30,20 +28,10 @@ public sealed class TrapsModule : IScavLibModule
 
     public void Init(ScavLibModuleContext ctx)
     {
-        // ── 1. Seed the shared runtime holder so every moved TrapLib file
-        //       (which still references TrapLibPlugin.*) keeps working. This is
-        //       also the single MP-façade convergence point: KrokMP / RshLib
-        //       detection happens once, here, then MPSync caches off it. ──
         TrapLibPlugin.Log = ctx.Log;
-        TrapLibPlugin.KrokMpEnabled  =
-            Chainloader.PluginInfos.ContainsKey("KrokoshaCasualtiesMP");
-        TrapLibPlugin.RshLibInstalled =
-            Chainloader.PluginInfos.ContainsKey("com.rushellxyz.rshlib");
-        MPSync.Refresh();
-
         // ── 2. Apply attribute-based patches in THIS assembly only.
-        //       PatchAll(Assembly) — not PatchAll() — so we never sweep up
-        //       ScavLib core patch types that the host already applied. ──
+        // PatchAll(Assembly) — not PatchAll() — so we never sweep up
+        // ScavLib core patch types that the host already applied. ──
         try
         {
             ctx.Harmony.PatchAll(Assembly.GetExecutingAssembly());
@@ -54,26 +42,19 @@ public sealed class TrapsModule : IScavLibModule
             ctx.Log.LogError($"[Traps] PatchAll failed: {ex}");
         }
 
-        // BuildingEntityPatch uses manual harmony.Patch (not [HarmonyPatch]),
-        // so PatchAll won't catch it. Apply only when RshLib is absent —
-        // RshLib's own drop patch is authoritative when present. (Parity with
-        // the old TrapLibPlugin.Awake.)
-        if (!TrapLibPlugin.RshLibInstalled)
+        try
         {
-            try
-            {
-                BuildingEntityPatch.Apply(ctx.Harmony);
-            }
-            catch (Exception ex)
-            {
-                ctx.ReportStatus("Traps_BuildingEntityPatch", false, ex.Message);
-                ctx.Log.LogError($"[Traps] BuildingEntityPatch.Apply failed: {ex}");
-            }
+            BuildingEntityPatch.Apply(ctx.Harmony);
+        }
+        catch (Exception ex)
+        {
+            ctx.ReportStatus("Traps_BuildingEntityPatch", false, ex.Message);
+            ctx.Log.LogError($"[Traps] BuildingEntityPatch.Apply failed: {ex}");
         }
 
         // ── 3. Register with ScavLib's lifecycle. TrapDistributor's
-        //       OnLayerLoaded / OnWorldDestroyed get auto-subscribed to the
-        //       EventBus by ModRegistry — no manual EventBus.Register needed. ──
+        // OnLayerLoaded / OnWorldDestroyed get auto-subscribed to the
+        // EventBus by ModRegistry — no manual EventBus.Register needed. ──
         ModRegistry.Register(
             new ModInfo(
                 "Traps",
@@ -93,19 +74,8 @@ public sealed class TrapsModule : IScavLibModule
     }
 }
 
-/// <summary>
-/// Lightweight static holder that stands in for the removed
-/// <c>TrapLibPlugin : BaseUnityPlugin</c>. The trap library is now a ScavLib
-/// module, not a standalone plugin, but the moved source files still read
-/// <c>TrapLibPlugin.Log</c> / <c>.KrokMpEnabled</c> / <c>.RshLibInstalled</c>.
-/// Seeded once from <see cref="TrapsModule.Init"/>.
-///
-/// <para>Note: <c>Plugin.cs</c> is intentionally NOT part of the move set, so
-/// there is no duplicate <c>TrapLib.TrapLibPlugin</c> type in this assembly.</para>
-/// </summary>
+/// <summary>Shared logging for the Traps module.</summary>
 internal static class TrapLibPlugin
 {
     internal static ManualLogSource Log;
-    internal static bool KrokMpEnabled;
-    internal static bool RshLibInstalled;
 }

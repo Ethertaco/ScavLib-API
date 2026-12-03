@@ -7,6 +7,7 @@ using ScavLib.input.events_;
 
 namespace ScavLib.input
 {
+    /// <summary>Dispatches keyboard input to the registered mod keybinds.</summary>
     internal class KeyBindHost : MonoBehaviour
     {
         private static GameObject _hostObject;
@@ -33,6 +34,7 @@ namespace ScavLib.input
             var registry = KeyBindRegistry.Internal_RegistryView;
             if (registry == null || registry.Count == 0) return;
 
+            // Snapshot the registry so handlers can change bindings during dispatch.
             KeyBindDefinition[] snapshot;
             try
             {
@@ -61,7 +63,7 @@ namespace ScavLib.input
                 {
                     if (Input.GetKeyDown(kc))
                     {
-
+                        // The combined delegate handles exceptions per callback.
                         def.OnPressed?.Invoke();
                         EventBus.Post(new KeyBindPressedEvent(def));
                     }

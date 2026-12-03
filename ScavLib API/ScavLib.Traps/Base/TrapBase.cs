@@ -22,11 +22,10 @@ public abstract class TrapBase : MonoBehaviour
     internal static int SpawnCount;
     internal static void ResetSpawnCount() => SpawnCount = 0;
 
-    /// <summary>Caches which BuildingEntity instances belong to traps — avoids
-    /// expensive TryGetComponent in BuildingEntityPatch.Prefix every frame.</summary>
+    /// <summary>Caches which BuildingEntity instances belong to legacy traps.</summary>
     internal static readonly System.Collections.Generic.HashSet<BuildingEntity> TrapBuildings = new System.Collections.Generic.HashSet<BuildingEntity>();
 
-    // ---- Unity lifecycle ----
+    // Unity lifecycle
 
     protected virtual void Awake()
     {
@@ -115,7 +114,6 @@ public abstract class TrapBase : MonoBehaviour
     }
 
     private float _seatingCheckTimer;
-    private float _healthCheckTimer;
 
     protected virtual void Update()
     {
@@ -133,23 +131,9 @@ public abstract class TrapBase : MonoBehaviour
             }
         }
 
-        // Health check — throttled to ~1 Hz to reduce per-frame overhead.
-        if (!_destroyed && _build != null)
-        {
-            _healthCheckTimer -= Time.deltaTime;
-            if (_healthCheckTimer <= 0f)
-            {
-                _healthCheckTimer = 1f;
-                if (_build.health < 0.5f)
-                {
-                    _destroyed = true;
-                    TrapSounds.PlayDestroy(_build);
-                }
-            }
-        }
     }
 
-    // ---- Placement ----
+    // Placement
 
     /// <summary>
     /// Determine the final world position. Override for complete control;
@@ -259,7 +243,7 @@ public abstract class TrapBase : MonoBehaviour
         return offset;
     }
 
-    // ---- Helpers ----
+    // Helpers
 
     protected T GetOrAdd<T>() where T : Component
     {

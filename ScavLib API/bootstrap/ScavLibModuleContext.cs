@@ -1,5 +1,8 @@
 ﻿using BepInEx.Logging;
 using HarmonyLib;
+using ScavLib.assets;
+using System;
+using System.IO;
 
 namespace ScavLib.bootstrap
 {
@@ -26,6 +29,17 @@ namespace ScavLib.bootstrap
 
         /// <summary>Directory the ScavLib plugin DLL lives in (for locating assets, locales, etc.).</summary>
         public string PluginDir { get; internal set; }
+
+        /// <summary>Whether item creation and persistence are reserved for an external backend.</summary>
+        public bool UsesExternalContentBackend { get; internal set; }
+
+        /// <summary>Provides MPEG audio and Ogg Vorbis readers during optional module initialization.</summary>
+        public void RegisterCompressedAudio(Func<Stream, ICompressedAudioReader> openMpeg,
+            Func<Stream, ICompressedAudioReader> openVorbis)
+        {
+            ModAssets.RequireGameThread();
+            AudioImporter.RegisterCompressedAudio(openMpeg, openVorbis);
+        }
 
         /// <summary>
         /// Records a patch/host status into the shared diagnostics tables that the

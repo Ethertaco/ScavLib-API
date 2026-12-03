@@ -5,13 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace ScavLib.gui
 {
-
+    /// <summary>Initializes ScavLib's UI module and starts its hosts on the first scene load.</summary>
     public sealed class GuiModule : IScavLibModule
     {
         public string Name => "Gui";
-        public int Order => 100;
+        public int Order => 100; // after core infrastructure (0)
 
-        private static bool _initialized;
+        private static bool _initialized; // cheap guard against accidental double-discovery
         private ScavLibModuleContext _ctx;
 
         public void Init(ScavLibModuleContext ctx)
@@ -36,6 +36,7 @@ namespace ScavLib.gui
                     $"ScavLib will continue to operate.");
             }
 
+            // Subscribe during module initialization so the UI hosts start before the core input host.
             SceneManager.sceneLoaded += OnFirstSceneLoaded;
         }
 

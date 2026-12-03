@@ -34,7 +34,7 @@ internal static class TrapLocale
         string id = config.Id;
         bool cn = LocaleHelper.IsChinese();
 
-        // ── Name ─────────────────────────────────────────────────────
+        // Name
         // Try Locale first so downstream mods can register translations
         // through ScavLib.i18n.LocaleManager without touching TrapConfig.
         string fromLocale = SafeGet(Locale.GetBuilding, id);
@@ -50,7 +50,7 @@ internal static class TrapLocale
                 : (config.FullName ?? id);
         }
 
-        // ── Description ──────────────────────────────────────────────
+        // Description
         // LocaleManager.RegisterItem stores descs under key "<id>dsc" in
         // Locale.currentLang.other; mirror that convention.
         string descKey = id + "dsc";

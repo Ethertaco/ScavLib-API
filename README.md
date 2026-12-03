@@ -1,63 +1,95 @@
-**Current Version: 0.9.0 Snapshot 1**
+<h1 align="center">ScavLib API</h1>
 
-[Source (DLL repository)](https://github.com/Kanisuko/ScavLib-API-DLL-Repository)
+<p align="center">A modding framework for Casualties: Unknown</p>
+<p align="center"><sub>We don’t have a logo :(</sub></p>
 
-[Nexus Mods](https://www.nexusmods.com/scavprototype/mods/83)
+<p align="center">
+  <img alt="ScavLib API 0.11.0.0" src="https://img.shields.io/badge/ScavLib%20API-0.11.0.0-3688C7?style=flat-square&amp;labelColor=253347">
+  <img alt="Casualties Unknown 1.0.2" src="https://img.shields.io/badge/Casualties%20Unknown-1.0.2-427B68?style=flat-square&amp;labelColor=253347">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-8A6D3A?style=flat-square&amp;labelColor=253347"></a>
+</p>
 
----
+<p align="center">
+  <a href="#install">Install</a> | <a href="#build">Build from source</a> | <a href="#mod-development">Mod development</a> | <a href="https://www.nexusmods.com/scavprototype/mods/83">Nexus Mods</a> | <a href="https://wiki.ethertaco.org/scavlib/">Wiki</a> | <a href="README.zh.md">简体中文</a>
+</p>
 
-## Building from source
+<a name="install"></a>
 
-ScavLib API is a BepInEx plugin targeting **.NET Framework 4.8**, built against the game's own assemblies. You don't need anything beyond Visual Studio and a local copy of the game.
+## Install
 
-### 1. Prerequisites
+1. Install BepInEx 5 (Unity Mono) and launch the game once.
 
-- **Visual Studio 2022** (Community is fine) with the *.NET desktop development* workload
-- **.NET Framework 4.8 Developer Pack**
-- A local install of **Casualties Unknown** with **BepInEx 5.x** already injected at least once (so the `BepInEx/` folder exists)
+2. Place ScavLib API, preferably with its extensions, and the modules your mods require in a `ScavLibAPI` folder under `BepInEx/plugins/` to keep everything together.
 
-### 2. Clone the repo
+3. We recommend using the core and modules from the same build to avoid compatibility issues.
 
-```bash
-git clone https://github.com/Ethertaco/ScavLib-API.git
-cd ScavLib-API
-```
-
-### 3. Drop in the required DLLs
-
-The `.csproj` references the following assemblies via flat `HintPath`, so they must sit **next to `ScavLib API.csproj`** (i.e. inside the `ScavLib API/` folder):
-
-| DLL | Where to copy it from |
+| DLL | Purpose |
 | --- | --- |
-| `Assembly-CSharp.dll` | `<Game>/Casualties Unknown_Data/Managed/` |
-| `UnityEngine.dll`, `UnityEngine.CoreModule.dll`, `UnityEngine.IMGUIModule.dll`, `UnityEngine.InputLegacyModule.dll`, `UnityEngine.Physics2DModule.dll`, `UnityEngine.TextRenderingModule.dll`, `UnityEngine.UI.dll`, `UnityEngine.UIModule.dll` | `<Game>/Casualties Unknown_Data/Managed/` |
-| `Unity.TextMeshPro.dll` | `<Game>/Casualties Unknown_Data/Managed/` |
-| `0Harmony.dll`, `BepInEx.dll` | `<Game>/BepInEx/core/` |
-| `Newtonsoft.Json.dll` | `<Game>/BepInEx/core/` (shipped with BepInEx) |
-| `KrokoshaCasualtiesMP.dll` | `<Game>/BepInEx/plugins/` (only if you want KrokMP compat to compile; optional) |
+| `ScavLib API.dll` | Core framework |
+| `ScavLib API.UI.dll` | Interfaces, overlays, JSON UI, and minigames |
+| `ScavLib API.Traps.dll` | Reusable trap configurations and effects |
+| `ScavLib API.Shader.dll` | Screen shaders and rendering effects |
+| `ScavLib API.Audio.dll` | MP3 and Ogg Vorbis imports |
 
-> The pre-built versions of these DLLs are also mirrored in the [DLL repository](https://github.com/Kanisuko/ScavLib-API-DLL-Repository) for convenience.
+After launching the game, check the `[ScavLib]` entries in `BepInEx/LogOutput.log` to confirm that ScavLib API loaded. You can also run `scavlib status` in the in-game console.
 
-### 4. Open and build
+<a name="compatibility"></a>
 
-1. Open `ScavLib API.sln` in Visual Studio.
-2. Pick configuration:
-   - **Debug** — symbols included, easier to attach a debugger
-   - **Release** — what you ship
-3. Build (`Ctrl+Shift+B`). Output lands in `bin/Debug/` or `bin/Release/` as `ScavLib API.dll`.
+### Multiplayer compatibility
 
-### 5. Test in-game
+SLA can be installed on its own or alongside CUCoreLib (CCL) `1.1.x` through `1.2.x`. Players with CCL alone can also join rooms hosted with both SLA and CCL.
 
-1. Copy `ScavLib API.dll` into `<Game>/BepInEx/plugins/`.
-2. Launch the game and check `<Game>/BepInEx/LogOutput.log` for the `[ScavLib]` startup line.
-3. For iterative work, point your post-build event at the plugins folder so every rebuild deploys automatically, e.g.:
+*CCL is a mod library developed by jimmyking. You can find its source code in the [CCL repository](https://github.com/jimmyking9999999/CUCoreLib).*
 
+<a name="build"></a>
+
+## Build from source
+
+You’ll need the .NET SDK, the .NET Framework 4.8 Developer Pack, and the full version of the game (`1.0.2`) with BepInEx 5 installed. Open PowerShell in the repository root and change the first line to your game’s installation path.
+
+```powershell
+$gamePath = 'C:\Path\To\Casualties Unknown 1.0.2'
+dotnet build '.\ScavLib API.sln' -c Release "-p:GamePath=$gamePath"
 ```
-copy /Y "$(TargetPath)" "C:\Path\To\Casualties Unknown\BepInEx\plugins\"
+
+MSBuild reads the game dependencies from `CasualtiesUnknown_Data/Managed` and `BepInEx/core` and writes the Release DLLs to `bin/Release/`.
+
+<a name="mod-development"></a>
+
+## Mod development
+
+Add a reference to `ScavLib API.dll` in your mod project, target `net48`, and declare `[BepInDependency("com.kanisuko.scavlib")]`. If you use types from an optional module directly, reference its DLL too.
+
+Put your item, liquid, and recipe builders in one batch.
+
+```csharp
+ContentBatch.Create()
+    .Add(recipe)
+    .Add(bottle)
+    .Add(drink)
+    .Submit();
 ```
 
-### 6. Submitting changes
+SLA waits until the game tables are ready and registers the entries in dependency order. The recipe can reference the bottle and drink from the same batch even if you add it first. If registration fails, the log explains why.
 
-- Fork the repo, branch off `main`, push, open a PR against `Ethertaco/ScavLib-API:main`.
-- Test on at least **EN** and one non-EN locale if your change touches `i18n/`.
-- Keep DLLs out of commits — they're listed in `.gitignore` and should stay local.
+If your mod already uses C# callbacks, you can use the effect compiler to turn supported callbacks marked with `[CompileUseEffect]` into shareable effect rules. [Effect compiler source](tools/ScavLib.EffectCompiler/ScavLib.EffectCompiler.csproj)
+
+## A note on development
+
+This project **uses AI-assisted development** for tasks such as writing code and organizing documentation.
+
+I also contributed to the foundational code, reviewed code and documentation, and took part in testing. People remain responsible for key tasks.
+
+[Casualties Unknown - Orsoniks](https://store.steampowered.com/app/4576490/Casualties_Unknown/)
+
+[CUCoreLib - JimmyKing](https://github.com/jimmyking9999999/CUCoreLib/)
+
+[Creature - Casualties Together](https://github.com/creaturefeaturelarry/casualties-together)
+
+## Contributing
+
+See [CONTRIBUTING](CONTRIBUTING.md) for how to get involved.
+
+## License
+
+ScavLib API is distributed under the MIT license. [LICENSE](LICENSE)

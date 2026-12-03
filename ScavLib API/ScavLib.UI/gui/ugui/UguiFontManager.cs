@@ -5,10 +5,12 @@ using UnityEngine.SceneManagement;
 
 namespace ScavLib.gui.ugui
 {
+    /// <summary>Resolves fonts shared by mod windows.</summary>
     public static class UguiFontManager
     {
         public static TMP_FontAsset PrimaryFont { get; private set; }
 
+        // Resolve font names from the default theme's font hints.
         private static string[] PrimaryHints => UguiTheme.Default.Typography.PrimaryFontHints;
         private static string[] FallbackHints => UguiTheme.Default.Typography.FallbackFontHints;
 

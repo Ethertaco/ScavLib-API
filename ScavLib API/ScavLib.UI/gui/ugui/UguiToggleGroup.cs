@@ -8,15 +8,21 @@ using UToggle = UnityEngine.UI.Toggle;
 
 namespace ScavLib.gui.ugui
 {
-
+    /// <summary>Visual styles for toggle groups that share the same single-selection behavior.</summary>
     public enum UguiToggleGroupStyle
     {
-
+        /// <summary>Shows one checkbox, check mark and label per row.</summary>
         Checkbox,
-
+        /// <summary>Shows an equal-width button for each option and highlights the selection.</summary>
         Buttons,
     }
 
+    /// <summary>
+    /// Provides mutually exclusive options in checkbox and button styles.
+    /// Both styles share one selected index. Create the group with UguiBuilder.AddToggleGroup.
+    ///
+    /// Read SelectedIndex or use SetSelected to update the visual state and optionally notify listeners.
+    /// </summary>
     public sealed class UguiToggleGroup
     {
         private readonly UguiTheme _theme;
@@ -24,15 +30,18 @@ namespace ScavLib.gui.ugui
         private readonly UguiToggleGroupStyle _style;
         private readonly Action<int> _onChange;
 
+        // Checkbox mode uses Unity ToggleGroup with a Toggle per row.
         private ToggleGroup _toggleGroup;
         private readonly List<UToggle> _toggles = new List<UToggle>();
 
+        // Button mode uses standard Buttons with custom selection highlights.
         private readonly List<Button> _buttons = new List<Button>();
-
+        // Keep references to the button background Images for immediate repainting.
+        // Unity's Button colors refresh its target graphic on state transitions.
         private readonly List<UImage> _buttonImages = new List<UImage>();
 
         private int _selectedIndex;
-        private bool _suppress;
+        private bool _suppress; // Suppresses onValueChanged while applying SetSelected internally.
 
         public int SelectedIndex => _selectedIndex;
 
@@ -46,6 +55,7 @@ namespace ScavLib.gui.ugui
             _selectedIndex = 0;
         }
 
+        // Create one Toggle per row and add all of them to a shared ToggleGroup.
         internal void BuildCheckbox(
             UguiBuilder builder, RectTransform contentRect,
             IList<string> options, int initialIndex,
@@ -54,6 +64,7 @@ namespace ScavLib.gui.ugui
         {
             _selectedIndex = Mathf.Clamp(initialIndex, 0, Mathf.Max(0, options.Count - 1));
 
+            // Attach the group to the content area and require one active option.
             _toggleGroup = contentRect.gameObject.AddComponent<ToggleGroup>();
             _toggleGroup.allowSwitchOff = false;
 
@@ -69,6 +80,7 @@ namespace ScavLib.gui.ugui
                 toggle.group = _toggleGroup;
                 toggle.isOn = (i == _selectedIndex);
 
+                // Checkbox background
                 var boxGo = makeChild(go, "Box");
                 var boxRect = boxGo.GetComponent<RectTransform>();
                 boxRect.anchorMin = new Vector2(0f, 0.5f);
@@ -80,6 +92,7 @@ namespace ScavLib.gui.ugui
                 var boxImg = boxGo.AddComponent<UImage>();
                 UguiStyleApplier.ApplyNineSliceOrOutline(boxGo, boxImg, _theme.Sprites.Box, Color.black, _theme);
 
+                // Check mark
                 var checkGo = makeChild(boxGo, "Checkmark");
                 var checkRect = checkGo.GetComponent<RectTransform>();
                 checkRect.anchorMin = new Vector2(_theme.Metrics.CheckmarkInsetMin, _theme.Metrics.CheckmarkInsetMin);
@@ -94,6 +107,7 @@ namespace ScavLib.gui.ugui
                 toggle.graphic = checkImg;
                 toggle.targetGraphic = boxImg;
 
+                // Option label
                 var textGo = makeChild(go, "Label");
                 var textRect = textGo.GetComponent<RectTransform>();
                 textRect.anchorMin = Vector2.zero;
@@ -123,6 +137,7 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        // Create equal-width buttons and apply the selected highlight directly.
         internal void BuildButtons(
             UguiBuilder builder, RectTransform contentRect,
             IList<string> options, int initialIndex,
@@ -137,7 +152,7 @@ namespace ScavLib.gui.ugui
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandWidth = true;   // Give every button an equal share of the row.
             hlg.childForceExpandHeight = true;
 
             for (int i = 0; i < options.Count; i++)
@@ -145,7 +160,7 @@ namespace ScavLib.gui.ugui
                 int idx = i;
                 var go = makeChild(rowGo, "Btn");
                 var le = go.AddComponent<LayoutElement>();
-                le.flexibleWidth = 1f;
+                le.flexibleWidth = 1f; // Stretch each button to fill its share.
                 le.preferredHeight = _theme.Metrics.ToggleGroupButtonHeight;
 
                 var img = go.AddComponent<UImage>();
@@ -154,7 +169,10 @@ namespace ScavLib.gui.ugui
 
                 var btn = go.AddComponent<Button>();
                 btn.targetGraphic = img;
-
+                // Use explicit Button colors so the default color multiplier cannot tint the highlight.
+                // Keep the same color on transitions while selection owns the background.
+                // RefreshButtonHighlight applies selection state directly.
+                // The background Image is the highlight target.
                 btn.colors = _theme.Palette.ButtonColors;
                 btn.onClick.AddListener(() =>
                 {
@@ -179,12 +197,15 @@ namespace ScavLib.gui.ugui
                 if (_font != null) tmp.font = _font;
 
                 _buttons.Add(btn);
-                _buttonImages.Add(img);
+                _buttonImages.Add(img); // Keep the background Image for later selection refreshes.
             }
 
             RefreshButtonHighlight();
         }
 
+
+        // Programmatic selection
+        /// <summary>Selects an option by index, refreshes its visuals and optionally notifies listeners.</summary>
         public void SetSelected(int index, bool notify = true)
         {
             int clamped = Mathf.Clamp(index, 0, Mathf.Max(0, Count - 1));
@@ -212,7 +233,10 @@ namespace ScavLib.gui.ugui
 
         private void RefreshButtonHighlight()
         {
-
+            // Update the background Image directly for immediate selection feedback.
+            // Changing Button.colors alone leaves the current targetGraphic color in place
+            // until the next pointer state transition, such as hover, press or exit.
+            // Updating Image.color makes the selected option visible immediately.
             var normalColor = _theme.Palette.ButtonColors.normalColor;
             var selectedColor = _theme.Palette.ToggleSelectedTint;
 

@@ -3,12 +3,13 @@ using ScavLib.event_bus.events;
 
 namespace ScavLib.event_bus.patches
 {
-
+    /// <summary>Shares save-and-exit state between the world unloading and destruction patches.</summary>
     internal static class WorldUnloadingState
     {
         internal static bool PendingSaveAndExit = false;
     }
 
+    /// <summary>Preserves the legacy accessor for the shared save-and-exit flag.</summary>
     internal static class WorldUnloadingPatch
     {
         internal static bool PendingSaveAndExit

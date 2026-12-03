@@ -8,6 +8,7 @@ using Input = UnityEngine.Input;
 
 namespace ScavLib.gui.ugui
 {
+    /// <summary>Defines the settings and lifecycle for a uGUI mod window.</summary>
     public abstract class UguiWindowBase
     {
         private static readonly List<UguiWindowBase> _all = new List<UguiWindowBase>();
@@ -20,9 +21,29 @@ namespace ScavLib.gui.ugui
 
         internal static void UpdateAll()
         {
+            UguiWindowBase top = null;
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                foreach (var window in _all)
+                    if (window.CloseOnEscape && window.IsVisible && window.Root &&
+                        (top == null || top.Root.GetSiblingIndex() < window.Root.GetSiblingIndex()))
+                        top = window;
+                top?.Hide();
+            }
             foreach (var w in _all)
-                if (w.ToggleKey != KeyCode.None && Input.GetKeyDown(w.ToggleKey))
+                if (w.IsVisible && !w.CanShow)
+                    w.Hide();
+                else if (w != top && w.ToggleKey != KeyCode.None && Input.GetKeyDown(w.ToggleKey))
                     w.Toggle();
+        }
+
+        internal void ReleaseWindow()
+        {
+            Hide();
+            _all.Remove(this);
+            if (Root) Object.Destroy(Root.gameObject);
+            Root = null;
+            _built = false;
         }
 
         internal static bool AnyBlockingWindowVisible()
@@ -40,6 +61,8 @@ namespace ScavLib.gui.ugui
         public virtual float Height => Theme.Metrics.WindowDefaultSize.y;
 
         public virtual bool ShowInMenu => false;
+        protected virtual bool CloseOnEscape => false;
+        protected virtual bool CanShow => true;
         public virtual UguiTheme Theme => UguiTheme.Default;
 
         public virtual bool DefaultDraggable => true;
@@ -48,6 +71,10 @@ namespace ScavLib.gui.ugui
         public virtual bool AutoSizeHeight => true;
         public virtual bool AutoSizeWidth => false;
 
+        /// <summary>
+        /// Enables the title-bar close button when both the theme and the window request it.
+        /// The button is hidden when the title bar is hidden.
+        /// </summary>
         public virtual bool DefaultShowCloseButton => true;
 
         public bool BlockGameInput { get; set; }
@@ -56,7 +83,7 @@ namespace ScavLib.gui.ugui
         protected abstract void Build(UguiBuilder builder);
         protected virtual void OnShow() { }
         protected virtual void OnHide() { }
-
+        /// <summary>Handles the close button. Override to customize the default Hide behavior.</summary>
         protected virtual void OnCloseClicked() { Hide(); }
 
         public RectTransform Root { get; private set; }
@@ -67,17 +94,21 @@ namespace ScavLib.gui.ugui
 
         public void Show()
         {
+            if (!CanShow) return;
             EnsureBuilt();
-            if (Root != null)
-            {
-                Root.gameObject.SetActive(true);
-                ForceRebuildIfAutoSize();
-            }
+            if (!Root) return;
+            Root.gameObject.SetActive(true);
+            ForceRebuildIfAutoSize();
             IsVisible = true;
             OnShow();
 
+            // A newly attached window becomes the last child of UiRoot.
+            // Raise the overlay above it so tooltips and dropdowns stay visible.
+            // Do this immediately when showing the window.
+            // UguiOverlayDriver also maintains that order during LateUpdate.
             UguiOverlayLayer.BringToFront();
         }
+
 
         public void Hide()
         {
@@ -126,7 +157,7 @@ namespace ScavLib.gui.ugui
 
         private void EnsureBuilt()
         {
-            if (_built) return;
+            if (_built && Root) return;
 
             var host = UguiHost.Instance;
             if (host == null)
@@ -144,7 +175,6 @@ namespace ScavLib.gui.ugui
                 return;
             }
 
-            _built = true;
             var theme = Theme ?? UguiTheme.Default;
             var font = UguiFontManager.PrimaryFont;
             var m = theme.Metrics;
@@ -180,6 +210,7 @@ namespace ScavLib.gui.ugui
                     theme.Palette.BorderColor);
             }
 
+            // Title bar
             if (showTitle)
             {
                 var headerGo = new GameObject("Header");
@@ -194,6 +225,7 @@ namespace ScavLib.gui.ugui
                 var headerBg = headerGo.AddComponent<Image>();
                 headerBg.color = Color.clear;
 
+                // The title bar shows its close button when both the window and theme enable it.
                 bool showClose = DefaultShowCloseButton && m.ShowCloseButton;
 
                 var titleGo = new GameObject("TitleText");
@@ -205,7 +237,7 @@ namespace ScavLib.gui.ugui
 
                 bool leftAligned = m.TitleAlignment == UguiTheme.TitleAlign.Left;
                 float padLeft = leftAligned ? m.TitlePadLeft : 0f;
-
+                // Reserve space on the right so the title does not overlap the close button.
                 float closeReserve = showClose ? (m.CloseButtonSize + m.CloseButtonRightPad * 2f) : 0f;
                 float padRight = (leftAligned ? m.TitlePadRight : 0f) + closeReserve;
 
@@ -220,10 +252,12 @@ namespace ScavLib.gui.ugui
                 titleTmp.raycastTarget = false;
                 if (font != null) titleTmp.font = font;
 
+                // Close button
                 if (showClose)
                     BuildCloseButton(headerGo, theme, font);
             }
 
+            // Content area
             var contentGo = new GameObject("Content");
             contentGo.layer = LayerMask.NameToLayer("UI");
             contentGo.transform.SetParent(panelGo.transform, false);
@@ -242,16 +276,28 @@ namespace ScavLib.gui.ugui
                 _dragHandler.Target = Root;
             }
 
-            var builder = new UguiBuilder(contentRect, font, theme);
-            Build(builder);
-
-            if (AutoSizeHeight || AutoSizeWidth)
-                ApplyAutoSize(contentRect, theme, showTitle);
+            try
+            {
+                Build(new UguiBuilder(contentRect, font, theme));
+                if (AutoSizeHeight || AutoSizeWidth) ApplyAutoSize(contentRect, theme, showTitle);
+                _built = true;
+            }
+            catch
+            {
+                panelGo.SetActive(false);
+                Object.Destroy(panelGo);
+                Root = null;
+                _dragHandler = null;
+                _contentRect = null;
+                _built = false;
+                throw;
+            }
 
             panelGo.SetActive(false);
             ScavLibPlugin.Log.LogInfo($"[ScavLib.Ugui.WindowBase] Built window: '{Title}'");
         }
 
+        /// <summary>Creates a title-bar close button that calls OnCloseClicked.</summary>
         private void BuildCloseButton(GameObject headerGo, UguiTheme theme, TMP_FontAsset font)
         {
             var m = theme.Metrics;

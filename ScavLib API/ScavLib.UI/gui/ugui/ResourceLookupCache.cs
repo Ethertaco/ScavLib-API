@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace ScavLib.gui.ugui
 {
+    /// <summary>Caches resource lookups used when building the in-game interface.</summary>
     internal static class ResourceLookupCache
     {
         private static readonly Dictionary<string, Sprite> SpritesByName
@@ -49,16 +50,19 @@ namespace ScavLib.gui.ugui
             return null;
         }
 
+        // Prefer an exact name match so uiBlock and uiBlockNano resolve separately.
         public static Sprite FindSpriteAny(params string[] fragments)
         {
             if (fragments == null) return null;
 
+            // Check the dictionary for an exact match first.
             foreach (var frag in fragments)
             {
                 var exact = FindSprite(frag);
                 if (exact != null) return exact;
             }
 
+            // Fall back to a substring match.
             foreach (var frag in fragments)
             {
                 var s = FindSpriteContains(frag);

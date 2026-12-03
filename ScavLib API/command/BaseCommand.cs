@@ -79,7 +79,7 @@ namespace ScavLib.command
         /// </summary>
         public abstract void Execute(string[] args);
 
-        // --- subcommand routing ---------------------------------------------------
+        // subcommand routing
 
         /// <summary>
         /// Default subcommand dispatcher. Call this from <see cref="Execute"/>
@@ -185,7 +185,7 @@ namespace ScavLib.command
             util.GameUtil.Log(message);
         }
 
-        // --- name validation ------------------------------------------------------
+        // name validation
 
         /// <summary>
         /// Hand-maintained snapshot of names registered by

@@ -4,7 +4,18 @@ using UnityEngine;
 
 namespace ScavLib.input
 {
-
+    /// <summary>Defines a configurable key binding and its optional callback.</summary>
+    /// <example>
+    /// <code>
+    /// KeyBindBuilder.Create("MyCoolMod", "inspect")
+    ///     .Default(KeyCode.G)
+    ///     .DisplayName("Inspect")
+    ///     .Description("Logs when the inspect key is pressed.")
+    ///     .Category("My Cool Mod")
+    ///     .OnPressed(() => Debug.Log("Inspect key pressed."))
+    ///     .Register(out _);
+    /// </code>
+    /// </example>
     public class KeyBindBuilder
     {
         private const string DefaultLang = "EN";
@@ -33,8 +44,28 @@ namespace ScavLib.input
         public KeyBindBuilder Description(string en) { _descs[DefaultLang] = en; return this; }
         public KeyBindBuilder Description(IDictionary<string, string> byLang) { CopyInto(byLang, _descs); return this; }
 
+        /// <summary>
+        /// Group label shown above this keybind row in the in-game Input settings tab.
+        ///
+        /// The library renders the string verbatim — no decoration is added.
+        /// Add your own decoration if you want one, for example:
+        ///     .Category("─── My Mod ───")
+        ///     .Category("[ My Mod ]")
+        ///     .Category("## My Mod")
+        ///
+        /// Multiple keybinds sharing the same Category string are grouped together
+        /// under a single header in registration order. If null/empty, the keybind
+        /// is left to the game's native rendering and no group header is created.
+        /// </summary>
+
         public KeyBindBuilder Category(string category) { _category = category; return this; }
 
+        /// <summary>
+        /// Convenience callback fired by <see cref="KeyBindHost"/> on
+        /// each press (with focus gating applied). Equivalent to
+        /// subscribing to <c>KeyBindPressedEvent</c> and filtering by
+        /// FullId, but without the EventBus hop.
+        /// </summary>
         public KeyBindBuilder OnPressed(Action handler) { _onPressed = handler; return this; }
 
         public bool Register() => Register(out _);

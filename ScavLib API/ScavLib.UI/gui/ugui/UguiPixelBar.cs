@@ -2,6 +2,7 @@
 
 namespace ScavLib.gui.ugui
 {
+    /// <summary>Displays a fill level snapped to the pixel resolution of its sprite.</summary>
     public class UguiPixelBar : MonoBehaviour
     {
         internal UnityEngine.UI.Image image;

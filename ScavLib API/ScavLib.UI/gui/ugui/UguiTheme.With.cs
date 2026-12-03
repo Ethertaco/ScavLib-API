@@ -2,9 +2,10 @@
 
 namespace ScavLib.gui.ugui
 {
+    // Theme copy methods and fallback border styling.
     public sealed partial class UguiTheme
     {
-
+        // Fallback colors and outlines
         public sealed class FallbackData
         {
             public readonly Vector2 OutlineDistanceOuter;
@@ -22,6 +23,7 @@ namespace ScavLib.gui.ugui
             }
         }
 
+        // Theme overrides
         public UguiTheme WithRowSpacing(float rowSpacing)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(rowSpacing: rowSpacing), Fallback);
 
@@ -53,6 +55,7 @@ namespace ScavLib.gui.ugui
             => new UguiTheme(Sprites, Palette, Typography,
                 Metrics.CloneWith(autoSizeMinHeight: minHeight, autoSizeMaxHeight: maxHeight), Fallback);
 
+        // Input and window settings
         public UguiTheme WithInputFieldHeight(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(inputFieldHeight: v), Fallback);
 
@@ -62,6 +65,7 @@ namespace ScavLib.gui.ugui
         public UguiTheme WithStepperButtonWidth(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(stepperButtonWidth: v), Fallback);
 
+        /// <summary>Derives a theme with the requested title-bar close button visibility. HideTitle takes precedence.</summary>
         public UguiTheme WithShowCloseButton(bool show = true)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(showCloseButton: show), Fallback);
 
@@ -74,28 +78,37 @@ namespace ScavLib.gui.ugui
         public UguiTheme WithScrollbarWidth(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(scrollbarWidth: v), Fallback);
 
+        // Image and overlay settings
+        /// <summary>Derives a theme with a different default maximum image dimension.</summary>
         public UguiTheme WithImageDefaultMaxSize(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(imageDefaultMaxSize: v), Fallback);
 
+        /// <summary>Derives a theme with a different width for the dropdown arrow area.</summary>
         public UguiTheme WithDropdownArrowWidth(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(dropdownArrowWidth: v), Fallback);
 
+        /// <summary>Derives a theme with a different width for the dropdown panel.</summary>
         public UguiTheme WithDropdownRowHeight(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(dropdownRowHeight: v), Fallback);
 
+        /// <summary>Derives a theme with a different visible row limit for an open dropdown.</summary>
         public UguiTheme WithDropdownMaxVisibleRows(int v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(dropdownMaxVisibleRows: v), Fallback);
 
+        /// <summary>Derives a theme with a different maximum tooltip width.</summary>
         public UguiTheme WithTooltipMaxWidth(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(tooltipMaxWidth: v), Fallback);
 
+        /// <summary>Derives a theme with different padding around tooltip text.</summary>
         public UguiTheme WithTooltipPadding(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(tooltipPadding: v), Fallback);
 
+        /// <summary>Derives a theme with a different tooltip offset from the pointer.</summary>
         public UguiTheme WithTooltipCursorOffset(float x, float y)
             => new UguiTheme(Sprites, Palette, Typography,
                 Metrics.CloneWith(tooltipCursorOffset: new Vector2(x, y)), Fallback);
 
+        /// <summary>Derives a theme with a different button height for button-style toggle groups.</summary>
         public UguiTheme WithToggleGroupButtonHeight(float v)
             => new UguiTheme(Sprites, Palette, Typography, Metrics.CloneWith(toggleGroupButtonHeight: v), Fallback);
 

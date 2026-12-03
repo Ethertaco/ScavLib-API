@@ -5,6 +5,7 @@ using ScavLib.i18n;
 
 namespace ScavLib.input
 {
+    /// <summary>Registers keybind definitions and callbacks under fully qualified mod IDs.</summary>
     public static class KeyBindRegistry
     {
         private static readonly Dictionary<string, KeyBindDefinition> _registry
@@ -28,14 +29,16 @@ namespace ScavLib.input
                 return false;
             }
 
+            // Merge matching FullIds to preserve previously registered OnPressed handlers.
             if (_registry.TryGetValue(def.FullId, out var old))
             {
                 foreach (var h in def.Handlers) old.AddHandler(h);
 
+                // Refresh translated text when the registration supplies it.
                 if (def.DisplayNames != null && def.DisplayNames.Count > 0)
-                    LocaleManager.RegisterString("gameset" + def.FullId, def.DisplayNames);
+                    LocaleManager.RegisterString(old.OwnerModName, "gameset" + def.FullId, def.DisplayNames);
                 if (def.Descriptions != null && def.Descriptions.Count > 0)
-                    LocaleManager.RegisterString("gameset" + def.FullId + "dsc", def.Descriptions);
+                    LocaleManager.RegisterString(old.OwnerModName, "gameset" + def.FullId + "dsc", def.Descriptions);
 
                 ScavLibPlugin.Log.LogInfo(
                     $"[KeyBindRegistry] Merged into existing keybind '{def.FullId}' " +
@@ -47,9 +50,9 @@ namespace ScavLib.input
             _registry[def.FullId] = def;
 
             if (def.DisplayNames != null && def.DisplayNames.Count > 0)
-                LocaleManager.RegisterString("gameset" + def.FullId, def.DisplayNames);
+                LocaleManager.RegisterString(def.OwnerModName, "gameset" + def.FullId, def.DisplayNames);
             if (def.Descriptions != null && def.Descriptions.Count > 0)
-                LocaleManager.RegisterString("gameset" + def.FullId + "dsc", def.Descriptions);
+                LocaleManager.RegisterString(def.OwnerModName, "gameset" + def.FullId + "dsc", def.Descriptions);
 
             if (Settings.settings != null)
                 InjectIntoLoadedSettings(def);
@@ -77,6 +80,7 @@ namespace ScavLib.input
             return true;
         }
 
+        // Clears every callback for a binding so it can be replaced.
         public static bool ClearHandlers(string ownerModName, string localId)
         {
             string fullId = BuildFullId(ownerModName, localId);
@@ -87,6 +91,7 @@ namespace ScavLib.input
             return true;
         }
 
+        // Removes one specific callback.
         public static bool RemoveHandler(string ownerModName, string localId, Action handler)
         {
             if (handler == null) return false;
@@ -108,6 +113,13 @@ namespace ScavLib.input
             if (string.IsNullOrEmpty(fullId)) return KeyCode.None;
             return KeyBinds.GetBind(fullId);
         }
+
+        /// <summary>Gets a keycap sprite for a Unity key on the game thread. An unassigned or invalid key has no sprite.</summary>
+        /// <remarks>Uses loaded Key_ sprites when available and generates a readable keycap from Unity's font otherwise.</remarks>
+        public static Sprite GetKeySprite(KeyCode key) => KeyIconSprites.Get(key);
+
+        /// <summary>Gets the keycap for the current assigned key, including any changes made in settings.</summary>
+        public static Sprite GetKeySprite(string ownerModName, string localId) => GetKeySprite(GetKeyCode(ownerModName, localId));
 
         public static bool IsDown(string ownerModName, string localId)
             => !FocusBlocked() && Input.GetKeyDown(GetKeyCode(ownerModName, localId));

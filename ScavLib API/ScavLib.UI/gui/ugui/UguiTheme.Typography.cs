@@ -1,8 +1,9 @@
 ﻿namespace ScavLib.gui.ugui
 {
+    // Font sizes and other text settings.
     public sealed partial class UguiTheme
     {
-
+        // Fonts and sizes
         public sealed class TypographyData
         {
             public readonly float BodyFontSize;
@@ -23,6 +24,7 @@
             }
         }
 
+        // The title supports three horizontal alignments with fixed vertical centering.
         public enum TitleAlign
         {
             Left,

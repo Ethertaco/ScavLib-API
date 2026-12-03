@@ -42,8 +42,8 @@ internal static class ConsoleCommandPatch
         if (cmd == null) return;
 
         // (a) Append trap IDs. Lazy-new the dict / list so we are robust even
-        //     if a future build drops the 'position' arg that currently makes
-        //     argAutofill non-null. Add-only; never replace the existing list.
+        // if a future build drops the 'position' arg that currently makes
+        // argAutofill non-null. Add-only; never replace the existing list.
         if (cmd.argAutofill == null)
             cmd.argAutofill = new Dictionary<int, List<string>>();
         if (!cmd.argAutofill.TryGetValue(0, out var fills) || fills == null)
@@ -63,8 +63,7 @@ internal static class ConsoleCommandPatch
         {
             if (args.Length >= 2 && TrapRegistry.Entries.ContainsKey(args[1]))
             {
-                // Trap spawning is server-authoritative; KrokMP syncs the object
-                // out from the host. Spawning on a pure client would desync.
+                // Trap spawning is restricted to the world authority.
                 if (MPSync.IsClient)
                 {
                     TrapLibPlugin.Log?.LogWarning(

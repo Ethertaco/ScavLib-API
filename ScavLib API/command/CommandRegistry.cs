@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 
 namespace ScavLib.command
 {
@@ -25,21 +26,25 @@ namespace ScavLib.command
     /// </summary>
     public static class CommandRegistry
     {
-        private static readonly List<(BaseCommand cmd, string owner)> _pending
-            = new List<(BaseCommand, string)>();
+        private static readonly List<(string Name, Func<Command> Create, string Owner, bool IsCheat)> _pending =
+            new List<(string, Func<Command>, string, bool)>();
 
         private static readonly Dictionary<string, string> _ownerMap
             = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly Dictionary<string, Command> _injected
             = new Dictionary<string, Command>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<Command, (Command.Action Original, Command.Action Wrapped)> CheatActions =
+            new Dictionary<Command, (Command.Action, Command.Action)>();
+        private static readonly Action<ConsoleScript> CheckNativeCheats = AccessTools.DeclaredMethod(typeof(ConsoleScript), "CheckForCheats")
+            ?.CreateDelegate(typeof(Action<ConsoleScript>)) as Action<ConsoleScript>;
 
         /// <summary>Reserved bootstrap hook. Currently a no-op.</summary>
         internal static void Init()
         {
         }
 
-        // --- register -------------------------------------------------------------
+        // register
 
         /// <summary>
         /// Convenience overload that registers without an owner string and
@@ -66,7 +71,10 @@ namespace ScavLib.command
         /// queued for later flush; <c>false</c> when validation rejected it.
         /// </returns>
         public static bool TryRegister(BaseCommand command, string ownerModName,
-                                       out string error)
+                                       out string error) => TryRegister(command, ownerModName, false, out error);
+
+        /// <summary>Registers a command that may use the game's native achievement check before execution.</summary>
+        public static bool TryRegister(BaseCommand command, string ownerModName, bool isCheat, out string error)
         {
             error = null;
 
@@ -107,19 +115,44 @@ namespace ScavLib.command
                 }
             }
 
-            if (ConsoleScript.instance != null)
-            {
-                return InjectCommand(command, ownerModName, out error);
-            }
+            return RegisterCommand(command.Name, () => new Command(command.Name, command.Description,
+                args => SafeExecute(command, args), MergeSubCommandAutofill(command), command.ArgDescription), ownerModName, isCheat, out error);
+        }
 
-            _pending.Add((command, ownerModName));
+        /// <summary>Registers the given native Command instance with the usual ownership and collision checks.</summary>
+        public static bool TryRegisterNative(Command command, string ownerModName, out string error) =>
+            TryRegisterNative(command, ownerModName, false, out error);
+
+        /// <summary>Registers an original Command instance, with optional native cheat handling.</summary>
+        public static bool TryRegisterNative(Command command, string ownerModName, bool isCheat, out string error)
+        {
+            if (command == null || command.action == null)
+            {
+                error = "Provide a native command with an action.";
+                return false;
+            }
+            if (!BaseCommand.ValidateName(command.name, out error)) return false;
+            return RegisterCommand(command.name, () => command, ownerModName, isCheat, out error);
+        }
+
+        private static bool RegisterCommand(string name, Func<Command> create, string owner, bool isCheat, out string error)
+        {
+            if (_pending.Exists(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                error = $"Command '{name}' is already queued.";
+                return false;
+            }
+            if (ConsoleScript.instance != null && ConsoleScript.Commands.Count != 0)
+                return InjectCommand(name, create, owner, isCheat, out error);
+            error = null;
+            _pending.Add((name, create, owner, isCheat));
             ScavLibPlugin.Log.LogInfo(
-                $"[CommandRegistry] Queued command: {command.Name}" +
-                (ownerModName != null ? $" (owner: {ownerModName})" : ""));
+                $"[CommandRegistry] Queued command: {name}" +
+                (owner != null ? $" (owner: {owner})" : ""));
             return true;
         }
 
-        // --- unregister -----------------------------------------------------------
+        // unregister
 
         /// <summary>
         /// Remove a previously-ScavLib-registered command from
@@ -141,8 +174,7 @@ namespace ScavLib.command
             }
 
             int pendingIdx = _pending.FindIndex(p =>
-                p.cmd != null &&
-                string.Equals(p.cmd.Name, name, StringComparison.OrdinalIgnoreCase));
+                string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
             if (pendingIdx >= 0)
             {
                 _pending.RemoveAt(pendingIdx);
@@ -162,6 +194,11 @@ namespace ScavLib.command
             }
 
             ConsoleScript.Commands.Remove(gameCommand);
+            if (CheatActions.TryGetValue(gameCommand, out var action))
+            {
+                if (ReferenceEquals(gameCommand.action, action.Wrapped)) gameCommand.action = action.Original;
+                CheatActions.Remove(gameCommand);
+            }
             _injected.Remove(name);
             _ownerMap.Remove(name);
 
@@ -170,7 +207,7 @@ namespace ScavLib.command
             return true;
         }
 
-        // --- queries --------------------------------------------------------------
+        // queries
 
         /// <summary>
         /// Owner mod name for a ScavLib-registered command, or <c>null</c>
@@ -195,7 +232,7 @@ namespace ScavLib.command
             return result;
         }
 
-        // --- injection ------------------------------------------------------------
+        // injection
 
         /// <summary>
         /// Drain the pending queue. Invoked by <see cref="CommandRegistryPatch"/>
@@ -206,22 +243,20 @@ namespace ScavLib.command
         /// </summary>
         public static void FlushPending()
         {
-            foreach (var (cmd, owner) in _pending)
-            {
-                InjectCommand(cmd, owner, out _);
-            }
+            var queued = _pending.ToArray();
             _pending.Clear();
+            foreach (var (name, create, owner, isCheat) in queued)
+                InjectCommand(name, create, owner, isCheat, out _);
         }
 
-        private static bool InjectCommand(BaseCommand command, string ownerModName,
-                                          out string error)
+        private static bool InjectCommand(string name, Func<Command> create, string ownerModName, bool isCheat, out string error)
         {
             error = null;
 
-            if (ConsoleScript.SearchExact(command.Name) != null)
+            if (ConsoleScript.SearchExact(name) != null)
             {
-                string existingOwner = GetOwner(command.Name);
-                error = $"Command '{command.Name}' is already registered" +
+                string existingOwner = GetOwner(name);
+                error = $"Command '{name}' is already registered" +
                         (existingOwner != null
                             ? $" by mod '{existingOwner}'."
                             : " (likely a built-in or non-ScavLib command).");
@@ -229,33 +264,36 @@ namespace ScavLib.command
                 return false;
             }
 
-            // Merge BEFORE handing the dictionary to the game ctor — the ctor
-            // does argAutofill.Add(i, ...) for bool/position prefixes and
-            // throws on duplicate keys.
-            var mergedAutofill = MergeSubCommandAutofill(command);
-
             try
             {
-                var gameCommand = new Command(
-                    command.Name,
-                    command.Description,
-                    args => SafeExecute(command, args),
-                    mergedAutofill,
-                    command.ArgDescription
-                );
+                var gameCommand = create();
+                if (gameCommand.name != name || gameCommand.action == null)
+                    throw new InvalidOperationException("The pending command was changed before registration.");
 
+                if (isCheat && CheckNativeCheats != null)
+                {
+                    var original = gameCommand.action;
+                    Command.Action wrapped = args =>
+                    {
+                        var console = ConsoleScript.instance;
+                        if (console) CheckNativeCheats(console);
+                        original(args);
+                    };
+                    CheatActions.Add(gameCommand, (original, wrapped));
+                    gameCommand.action = wrapped;
+                }
                 ConsoleScript.Commands.Add(gameCommand);
-                _injected[command.Name] = gameCommand;
-                _ownerMap[command.Name] = ownerModName;
+                _injected[name] = gameCommand;
+                _ownerMap[name] = ownerModName;
 
                 ScavLibPlugin.Log.LogInfo(
-                    $"[CommandRegistry] Registered command: {command.Name}" +
+                    $"[CommandRegistry] Registered command: {name}" +
                     (ownerModName != null ? $" (owner: {ownerModName})" : ""));
                 return true;
             }
             catch (Exception ex)
             {
-                error = $"Failed to construct game Command for '{command.Name}': {ex.Message}";
+                error = $"Failed to install game Command '{name}': {ex.Message}";
                 ScavLibPlugin.Log.LogError($"[CommandRegistry] {error}");
                 return false;
             }
